@@ -122,3 +122,40 @@ export const downloadJsonReportApi = async (scanId) => {
   link.remove();
   window.URL.revokeObjectURL(blobUrl);
 };
+
+export const correlateAttackApi = async ({ emailText, emlFile, qrFile, url }) => {
+  const formData = new FormData();
+  if (emailText) formData.append('emailText', emailText);
+  if (emlFile) formData.append('emlFile', emlFile);
+  if (qrFile) formData.append('qrFile', qrFile);
+  if (url) formData.append('url', url);
+  const response = await api.post('/correlate', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 90000
+  });
+  return response.data;
+};
+
+export const downloadCorrelationPdfApi = async (correlationId) => {
+  const response = await api.get(`/correlate/${correlationId}/pdf`, { responseType: 'blob' });
+  const blobUrl = window.URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
+  const link = document.createElement('a');
+  link.href = blobUrl;
+  link.setAttribute('download', `PhishGuard_Correlation_${correlationId}.pdf`);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(blobUrl);
+};
+
+export const downloadCorrelationJsonApi = async (correlationId) => {
+  const response = await api.get(`/correlate/${correlationId}/json`, { responseType: 'blob' });
+  const blobUrl = window.URL.createObjectURL(new Blob([response.data], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = blobUrl;
+  link.setAttribute('download', `PhishGuard_Correlation_${correlationId}.json`);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(blobUrl);
+};

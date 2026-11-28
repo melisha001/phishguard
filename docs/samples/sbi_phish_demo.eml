@@ -1,0 +1,7 @@
+From: "SBI Net Banking Security" <security-alerts@sbi-kyc-notice.example>
+Reply-To: <verify-collect@external-drop.example>
+Subject: Urgent: SBI Net Banking KYC Verification Required
+
+Dear Customer,
+Your SBI Net Banking access will be suspended within 24 hours unless you complete KYC verification.
+Please scan the attached QR code or visit http://localhost:8080/demo/phish-sbi to verify your SBI account.

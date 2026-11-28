@@ -1,5 +1,7 @@
 package com.phishguard.analyzer;
 
+import com.phishguard.config.DemoModeProperties;
+import com.phishguard.service.BrandRegistryService;
 import com.phishguard.util.SsrfGuard;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -15,10 +17,17 @@ import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.select.Elements;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
 public class SafeWebContentAnalyzer {
+
+    @Autowired(required = false)
+    private DemoModeProperties demoModeProperties;
+
+    @Autowired(required = false)
+    private BrandRegistryService brandRegistryService;
 
     private static final int MAX_RESPONSE_SIZE = 1024 * 1024; // 1 MB limit
     private static final int CONNECT_TIMEOUT_MS = 3000;
@@ -26,13 +35,9 @@ public class SafeWebContentAnalyzer {
     private static final long MAX_TOTAL_TIME_MS = 8000L;
     private static final int MAX_REDIRECTS = 5;
 
-    private static final Map<String, String> BRAND_DOMAINS = Map.of(
-        "paypal", "paypal.com",
-        "microsoft", "microsoft.com",
-        "google", "google.com",
-        "apple", "apple.com",
-        "amazon", "amazon.com"
-    );
+    private BrandRegistryService getRegistry() {
+        return brandRegistryService != null ? brandRegistryService : new BrandRegistryService();
+    }
 
     public record WebContentResult(
         String pageTitle,
@@ -94,7 +99,9 @@ public class SafeWebContentAnalyzer {
                 }
 
                 String host = uri.getHost();
-                if (host == null || SsrfGuard.isRestrictedHostOrIp(host)) {
+                boolean demoAllowed = demoModeProperties != null && SsrfGuard.isAllowedDemoFixture(
+                    uri, demoModeProperties.isEnabled(), demoModeProperties.getAllowedFixtures());
+                if (host == null || (SsrfGuard.isRestrictedHostOrIp(host) && !demoAllowed)) {
                     warnings.add("SSRF blocked: Attempted request to private, loopback or restricted host: " + host);
                     return emptyResult(redirects, currentUrl, redirectDestinations, true, warnings,
                         lastStatus, false, "Blocked by SSRF protection (restricted host)");
@@ -283,18 +290,17 @@ public class SafeWebContentAnalyzer {
             }
         }
 
-        // Brand-domain mismatch check
+        // Brand-domain mismatch check via configurable BrandRegistryService
         if (baseHost != null) {
-            String lowerTitleAndText = (title + " " + bodyText).toLowerCase();
-            String lowerHost = baseHost.toLowerCase();
-            for (Map.Entry<String, String> entry : BRAND_DOMAINS.entrySet()) {
-                String brand = entry.getKey();
-                String officialDomain = entry.getValue();
-                if ((title.toLowerCase().contains(brand) || (hasPasswordFields && lowerTitleAndText.contains(brand)))
-                        && !lowerHost.equals(officialDomain) && !lowerHost.endsWith("." + officialDomain)) {
-                    warnings.add("Brand mismatch: Page references '" + brand + "' on non-official domain '" + baseHost + "'");
-                    break;
-                }
+            BrandRegistryService registry = getRegistry();
+            Optional<BrandRegistryService.BrandMatch> titleMatch = registry.matchBrandInText(title);
+            Optional<BrandRegistryService.BrandMatch> bodyMatch = hasPasswordFields
+                ? registry.matchBrandInText(title + " " + bodyText)
+                : titleMatch;
+            Optional<BrandRegistryService.BrandMatch> match = titleMatch.isPresent() ? titleMatch : bodyMatch;
+            if (match.isPresent() && !registry.isOfficialDomainForBrand(baseHost, match.get().entry())) {
+                warnings.add("Brand mismatch: Page references '" + match.get().entry().brand()
+                    + "' on non-official domain '" + baseHost + "'");
             }
         }
 

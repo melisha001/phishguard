@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import {
-  ShieldCheck, LayoutDashboard, Globe, Activity, GitCompare, QrCode, Mail, Image as ImageIcon,
+  ShieldCheck, LayoutDashboard, Globe, Activity, GitCompare, GitMerge, QrCode, Mail, Image as ImageIcon,
   History, Menu, X, Bell, ChevronLeft, ChevronRight
 } from 'lucide-react';
 import { checkHealth } from '../services/api';
@@ -33,6 +33,7 @@ export default function DashboardLayout() {
     { to: '/scanner/qr', label: 'QR Scanner', icon: QrCode },
     { to: '/scanner/email', label: 'Email Analyzer', icon: Mail },
     { to: '/scanner/image', label: 'Brand Image', icon: ImageIcon },
+    { to: '/correlate', label: 'Attack Correlation', icon: GitMerge },
     { to: '/history', label: 'Scan History', icon: History },
   ];
 
