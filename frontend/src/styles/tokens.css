@@ -1,0 +1,21 @@
+/* PhishGuard AI — SaaS Design Tokens */
+:root {
+  --pg-bg-primary: #060b16;
+  --pg-bg-secondary: #0b1324;
+  --pg-bg-card: #101a30;
+  --pg-bg-elevated: #15223e;
+  --pg-border-subtle: rgba(148, 163, 184, 0.14);
+  --pg-border-accent: rgba(6, 182, 212, 0.35);
+  --pg-accent-cyan: #06b6d4;
+  --pg-accent-blue: #3b82f6;
+  --pg-text-primary: #f8fafc;
+  --pg-text-muted: #94a3b8;
+  --pg-text-dim: #64748b;
+  --pg-risk-low: #10b981;
+  --pg-risk-moderate: #38bdf8;
+  --pg-risk-medium: #f59e0b;
+  --pg-risk-high: #f97316;
+  --pg-risk-critical: #ef4444;
+  --pg-radius-md: 10px;
+  --pg-radius-lg: 14px;
+}

@@ -1,0 +1,21 @@
+server:
+  port: 8080
+
+spring:
+  datasource:
+    url: jdbc:h2:mem:phishguard_test;DB_CLOSE_DELAY=-1;MODE=MySQL
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    database-platform: org.hibernate.dialect.H2Dialect
+    show-sql: false
+
+app:
+  jwt:
+    secret: PhishGuardAISecretKeyForJwtTokenAuthenticationMustBe256BitsLongSecureKey2026
+    expiration-ms: 86400000
+  cors:
+    allowed-origins: http://localhost:5173

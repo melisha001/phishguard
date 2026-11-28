@@ -1,0 +1,45 @@
+@relation url_phishing_dataset
+
+@attribute url_length numeric
+@attribute dot_count numeric
+@attribute has_https {0, 1}
+@attribute is_ip_host {0, 1}
+@attribute has_suspicious_words {0, 1}
+@attribute special_char_count numeric
+@attribute subdomain_count numeric
+@attribute is_shortener {0, 1}
+@attribute class {legitimate, phishing}
+
+@data
+% Legitimate training samples
+22, 2, 1, 0, 0, 3, 0, 0, legitimate
+28, 2, 1, 0, 0, 4, 1, 0, legitimate
+35, 1, 1, 0, 0, 5, 0, 0, legitimate
+19, 1, 1, 0, 0, 3, 0, 0, legitimate
+45, 2, 1, 0, 0, 6, 1, 0, legitimate
+30, 2, 1, 0, 0, 4, 0, 0, legitimate
+25, 2, 1, 0, 0, 3, 0, 0, legitimate
+38, 3, 1, 0, 0, 5, 1, 0, legitimate
+21, 1, 1, 0, 0, 3, 0, 0, legitimate
+33, 2, 1, 0, 0, 4, 0, 0, legitimate
+42, 2, 1, 0, 0, 7, 1, 0, legitimate
+29, 2, 1, 0, 0, 4, 0, 0, legitimate
+31, 2, 1, 0, 0, 4, 0, 0, legitimate
+26, 1, 1, 0, 0, 3, 0, 0, legitimate
+40, 3, 1, 0, 0, 6, 1, 0, legitimate
+% Phishing training samples
+95, 5, 0, 0, 1, 14, 3, 0, phishing
+32, 3, 0, 1, 1, 7, 0, 0, phishing
+27, 2, 0, 0, 1, 5, 0, 1, phishing
+110, 6, 0, 0, 1, 18, 4, 0, phishing
+88, 4, 0, 0, 1, 12, 2, 0, phishing
+34, 3, 0, 1, 0, 6, 0, 0, phishing
+78, 5, 1, 0, 1, 11, 3, 0, phishing
+92, 4, 0, 0, 1, 15, 2, 0, phishing
+29, 1, 0, 0, 1, 6, 0, 1, phishing
+105, 5, 0, 0, 1, 16, 3, 0, phishing
+36, 3, 0, 1, 1, 8, 0, 0, phishing
+85, 4, 0, 0, 1, 13, 2, 0, phishing
+120, 7, 0, 0, 1, 20, 4, 0, phishing
+31, 2, 0, 0, 1, 6, 0, 1, phishing
+98, 6, 0, 0, 1, 15, 3, 0, phishing

@@ -1,0 +1,12 @@
+com\phishguard\analyzer\AdditionalModulesTest.class
+com\phishguard\analyzer\EmailThreatAnalyzerTest.class
+com\phishguard\service\PdfReportServiceTest.class
+com\phishguard\analyzer\SafeWebContentAnalyzerTest.class
+com\phishguard\service\RiskScoringEngineTest.class
+com\phishguard\AuthAndSecurityIntegrationTest.class
+com\phishguard\ml\WekaUrlClassifierTest.class
+com\phishguard\analyzer\UrlLexicalAnalyzerTest.class
+com\phishguard\analyzer\PlaywrightBehaviorAnalyzerTest.class
+com\phishguard\analyzer\SslAndDomainAnalyzerTest.class
+com\phishguard\PhishGuardApplicationTests.class
+com\phishguard\comparison\WebsiteComparisonServiceTest.class

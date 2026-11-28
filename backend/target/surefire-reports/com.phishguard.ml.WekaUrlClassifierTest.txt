@@ -1,0 +1,4 @@
+-------------------------------------------------------------------------------
+Test set: com.phishguard.ml.WekaUrlClassifierTest
+-------------------------------------------------------------------------------
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 11.33 s -- in com.phishguard.ml.WekaUrlClassifierTest

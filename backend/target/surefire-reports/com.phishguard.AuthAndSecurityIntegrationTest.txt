@@ -1,0 +1,4 @@
+-------------------------------------------------------------------------------
+Test set: com.phishguard.AuthAndSecurityIntegrationTest
+-------------------------------------------------------------------------------
+Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 7.331 s -- in com.phishguard.AuthAndSecurityIntegrationTest
