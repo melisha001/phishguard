@@ -21,6 +21,11 @@ public class UrlLexicalAnalyzer {
         "confirm", "password", "credential", "wallet", "paypal", "apple", "support"
     );
 
+    private static final Set<String> UNCOMMON_OR_ABUSED_TLDS = new HashSet<>(Arrays.asList(
+        "sarl", "tk", "ml", "ga", "cf", "gq", "xyz", "top", "click", "loan",
+        "work", "icu", "buzz", "rest", "cfd", "cam", "monster", "sbs", "zip", "mov"
+    ));
+
     public record LexicalAnalysisResult(
         int urlLength,
         int dotCount,
@@ -114,6 +119,16 @@ public class UrlLexicalAnalyzer {
         if (!detectedKeywords.isEmpty()) {
             score += Math.min(25, detectedKeywords.size() * 10);
             warnings.add("Suspicious security keywords present: " + String.join(", ", detectedKeywords));
+        }
+        if (!host.isEmpty() && !isIp) {
+            int lastDot = host.lastIndexOf('.');
+            if (lastDot > 0 && lastDot < host.length() - 1) {
+                String tld = host.substring(lastDot + 1);
+                if (UNCOMMON_OR_ABUSED_TLDS.contains(tld)) {
+                    score += 15;
+                    warnings.add("Domain uses uncommon or frequently abused TLD: ." + tld);
+                }
+            }
         }
 
         int finalScore = Math.min(100, score);

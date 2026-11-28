@@ -45,7 +45,11 @@ export default function UrlScanner() {
         setError(res.message || 'Scan failed');
       }
     } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Failed to analyze URL');
+      if (err.code === 'ECONNABORTED' || (err.message && err.message.toLowerCase().includes('timeout'))) {
+        setError('URL scan timed out waiting for the target server. The destination may be slow or unreachable.');
+      } else {
+        setError(err.response?.data?.message || err.message || 'Failed to analyze URL');
+      }
     } finally {
       setLoading(false);
     }
@@ -58,7 +62,9 @@ export default function UrlScanner() {
     { label: 'Shortener Link', url: 'http://bit.ly/secure-banking-update' }
   ];
 
-  const getScoreColor = (score) => {
+  const getScoreColor = (score, category) => {
+    if (category === 'BLOCKED') return '#ef4444';
+    if (category === 'INCONCLUSIVE') return '#f59e0b';
     if (score <= 20) return '#10b981';
     if (score <= 40) return '#3b82f6';
     if (score <= 60) return '#f59e0b';
@@ -161,18 +167,20 @@ export default function UrlScanner() {
                   borderRadius: '6px',
                   fontSize: '11px',
                   fontWeight: '700',
-                  color: getScoreColor(result.riskScore),
-                  background: `${getScoreColor(result.riskScore)}22`
+                  color: getScoreColor(result.riskScore, result.riskCategory),
+                  background: `${getScoreColor(result.riskScore, result.riskCategory)}22`
                 }}>
                   {result.riskCategory}
                 </span>
               </div>
 
               <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', marginBottom: '8px' }}>
-                <span style={{ fontSize: '56px', fontWeight: '800', color: getScoreColor(result.riskScore), lineHeight: 1 }}>
-                  {result.riskScore}
+                <span style={{ fontSize: '56px', fontWeight: '800', color: getScoreColor(result.riskScore, result.riskCategory), lineHeight: 1 }}>
+                  {result.riskScore ?? 'N/A'}
                 </span>
-                <span style={{ fontSize: '18px', color: 'var(--text-dim)' }}>/ 100</span>
+                {result.riskScore !== null && result.riskScore !== undefined && (
+                  <span style={{ fontSize: '18px', color: 'var(--text-dim)' }}>/ 100</span>
+                )}
               </div>
 
               <h3 style={{ fontSize: '17px', fontWeight: '700', color: 'var(--text-main)', marginTop: '4px' }}>
@@ -205,10 +213,10 @@ export default function UrlScanner() {
             {result.machineLearningResult && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '13px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '6px' }}>
-                  <span style={{ color: 'var(--text-muted)' }}>Class</span>
+                  <span style={{ color: 'var(--text-muted)' }}>Class (Lexical-Only)</span>
                   <span style={{
                     fontWeight: '700',
-                    color: result.machineLearningResult.predictedClass === 'phishing' ? '#ef4444' : '#10b981',
+                    color: result.machineLearningResult.predictedClass === 'phishing' ? '#ef4444' : '#94a3b8',
                     textTransform: 'uppercase'
                   }}>
                     {result.machineLearningResult.predictedClass}
@@ -226,6 +234,11 @@ export default function UrlScanner() {
                   <span style={{ color: 'var(--text-muted)' }}>Cross-Validation</span>
                   <span style={{ color: '#34d399', fontWeight: '600' }}>{result.machineLearningResult.crossValidationAccuracy}%</span>
                 </div>
+                {result.machineLearningResult.assessmentNote && (
+                  <div style={{ fontSize: '11px', color: '#f59e0b', marginTop: '4px', paddingTop: '6px', borderTop: '1px solid var(--border-subtle)' }}>
+                    {result.machineLearningResult.assessmentNote}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -282,8 +295,19 @@ export default function UrlScanner() {
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '6px' }}>
                   <span style={{ color: 'var(--text-muted)' }}>Redirect Count</span>
-                  <span>{result.webContentResult.redirectCount} hops</span>
+                  <span>
+                    {result.webContentResult.redirectCount} hop(s)
+                    {result.webContentResult.crossDomainRedirectCount > 0 ? ` (${result.webContentResult.crossDomainRedirectCount} cross-domain)` : ''}
+                  </span>
                 </div>
+                {result.webContentResult.finalDestinationUrl && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '6px', gap: '8px' }}>
+                    <span style={{ color: 'var(--text-muted)', flexShrink: 0 }}>Final URL</span>
+                    <span style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', maxWidth: '190px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={result.webContentResult.finalDestinationUrl}>
+                      {result.webContentResult.finalDestinationUrl}
+                    </span>
+                  </div>
+                )}
                 <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '6px' }}>
                   <span style={{ color: 'var(--text-muted)' }}>Password Input</span>
                   <span style={{ color: result.webContentResult.hasPasswordFields ? '#f59e0b' : 'var(--text-dim)' }}>
@@ -307,6 +331,29 @@ export default function UrlScanner() {
             </h3>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '20px' }}>
+              {result.evidenceItems?.length > 0 && (
+                <div style={{ marginBottom: '14px' }}>
+                  <span style={{ fontSize: '12px', fontWeight: '700', color: 'var(--accent-cyan)', textTransform: 'uppercase', display: 'block', marginBottom: '6px' }}>
+                    Tiered Evidence ({result.evidenceItems.length})
+                    {result.scoreBreakdown ? ` — INFO: ${result.scoreBreakdown.infoPoints ?? 0}, WEAK: ${result.scoreBreakdown.weakPoints ?? 0}, STRONG: ${result.scoreBreakdown.strongPoints ?? 0}` : ''}
+                  </span>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    {result.evidenceItems.map((ev, i) => (
+                      <div key={i} style={{ fontSize: '12px', padding: '6px 8px', borderRadius: '4px', background: 'rgba(15, 23, 42, 0.45)', border: '1px solid rgba(148,163,184,0.18)' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                          <span>
+                            <strong style={{ color: ev.tier === 'STRONG' ? '#f87171' : ev.tier === 'WEAK' ? '#fbbf24' : '#38bdf8' }}>[{ev.tier}]</strong>{' '}
+                            <span style={{ color: 'var(--text-dim)' }}>{ev.trigger || 'STATIC'}</span> {ev.category}
+                          </span>
+                          <span style={{ fontWeight: '700' }}>{ev.scoreContribution > 0 ? `+${ev.scoreContribution}` : ev.scoreContribution} pts</span>
+                        </div>
+                        <div style={{ color: 'var(--text-muted)', marginTop: '2px' }}>{ev.description}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div>
                 <span style={{ fontSize: '12px', fontWeight: '700', color: 'var(--accent-cyan)', textTransform: 'uppercase', display: 'block', marginBottom: '8px' }}>
                   Threat Indicators ({result.detectedIndicators?.length || 0})

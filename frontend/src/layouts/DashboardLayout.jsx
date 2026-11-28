@@ -1,16 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet } from 'react-router-dom';
 import {
   ShieldCheck, LayoutDashboard, Globe, Activity, GitCompare, QrCode, Mail, Image as ImageIcon,
-  History, User, ShieldAlert, Users, LogOut, Menu, X, Bell, ChevronLeft, ChevronRight
+  History, Menu, X, Bell, ChevronLeft, ChevronRight
 } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
 import { checkHealth } from '../services/api';
 import { fetchDashboardMetrics } from '../services/scanService';
 
 export default function DashboardLayout() {
-  const { user, isAuthenticated, isAdmin, logout } = useAuth();
-  const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [healthOk, setHealthOk] = useState(null);
@@ -19,13 +16,6 @@ export default function DashboardLayout() {
 
   useEffect(() => {
     checkHealth().then(() => setHealthOk(true)).catch(() => setHealthOk(false));
-  }, []);
-
-  useEffect(() => {
-    if (!isAuthenticated) {
-      setAlerts([]);
-      return;
-    }
     fetchDashboardMetrics()
       .then((res) => {
         if (res.success && res.data?.mutationAlerts) {
@@ -33,28 +23,17 @@ export default function DashboardLayout() {
         }
       })
       .catch(() => {});
-  }, [isAuthenticated]);
-
-  const handleLogout = () => {
-    logout();
-    navigate('/login');
-  };
+  }, []);
 
   const navItems = [
-    { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, auth: true },
+    { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { to: '/scanner/url', label: 'URL Scanner', icon: Globe },
     { to: '/scanner/website', label: 'Website Analyzer', icon: Activity },
-    { to: '/websites/compare', label: 'Mutation Compare', icon: GitCompare, auth: true },
+    { to: '/websites/compare', label: 'Mutation Compare', icon: GitCompare },
     { to: '/scanner/qr', label: 'QR Scanner', icon: QrCode },
     { to: '/scanner/email', label: 'Email Analyzer', icon: Mail },
     { to: '/scanner/image', label: 'Brand Image', icon: ImageIcon },
-    { to: '/history', label: 'Scan History', icon: History, auth: true },
-    { to: '/profile', label: 'Profile', icon: User, auth: true },
-  ];
-
-  const adminItems = [
-    { to: '/admin', label: 'Admin Overview', icon: ShieldAlert },
-    { to: '/admin/users', label: 'User Management', icon: Users },
+    { to: '/history', label: 'Scan History', icon: History },
   ];
 
   const linkStyle = ({ isActive }) => ({
@@ -116,7 +95,7 @@ export default function DashboardLayout() {
         </div>
 
         <div style={{ flex: 1, padding: '12px 10px', display: 'flex', flexDirection: 'column', gap: '4px', overflowY: 'auto' }}>
-          {navItems.filter(i => !i.auth || isAuthenticated).map((item) => {
+          {navItems.map((item) => {
             const Icon = item.icon;
             return (
               <NavLink key={item.to} to={item.to} style={linkStyle} title={item.label}>
@@ -125,42 +104,10 @@ export default function DashboardLayout() {
               </NavLink>
             );
           })}
-
-          {isAdmin && (
-            <>
-              {!collapsed && (
-                <div style={{ fontSize: '10px', fontWeight: '700', color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.8px', padding: '14px 12px 4px' }}>
-                  Administration
-                </div>
-              )}
-              {adminItems.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <NavLink key={item.to} to={item.to} style={linkStyle} title={item.label}>
-                    <Icon size={16} />
-                    {!collapsed && <span>{item.label}</span>}
-                  </NavLink>
-                );
-              })}
-            </>
-          )}
         </div>
 
-        <div style={{ padding: '12px', borderTop: '1px solid var(--border-subtle)' }}>
-          {isAuthenticated ? (
-            <button
-              onClick={handleLogout}
-              className="btn-cyber-secondary"
-              style={{ width: '100%', justifyContent: collapsed ? 'center' : 'flex-start', padding: '8px 10px', fontSize: '12px' }}
-            >
-              <LogOut size={15} />
-              {!collapsed && <span>Sign Out</span>}
-            </button>
-          ) : (
-            <Link to="/login" className="btn-cyber-primary" style={{ width: '100%', justifyContent: 'center', textDecoration: 'none', padding: '8px 10px', fontSize: '12px' }}>
-              {collapsed ? <User size={15} /> : 'Sign In'}
-            </Link>
-          )}
+        <div style={{ padding: '12px', borderTop: '1px solid var(--border-subtle)', fontSize: '11px', color: 'var(--text-dim)', textAlign: 'center' }}>
+          {!collapsed ? 'Public Open Access' : 'Open'}
         </div>
       </aside>
 
@@ -198,8 +145,7 @@ export default function DashboardLayout() {
               {healthOk === null ? 'Checking' : healthOk ? 'Engine Live' : 'Offline'}
             </div>
 
-            {isAuthenticated && (
-              <div style={{ position: 'relative' }}>
+            <div style={{ position: 'relative' }}>
                 <button
                   onClick={() => setShowAlerts(!showAlerts)}
                   className="btn-cyber-secondary"
@@ -253,17 +199,6 @@ export default function DashboardLayout() {
                   </div>
                 )}
               </div>
-            )}
-
-            {isAuthenticated && (
-              <Link to="/profile" style={{
-                display: 'flex', alignItems: 'center', gap: '8px', textDecoration: 'none', color: 'inherit',
-                background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', borderRadius: '8px', padding: '5px 10px'
-              }}>
-                <User size={14} color="var(--accent-cyan)" />
-                <span style={{ fontSize: '12px', fontWeight: '600' }}>{user?.username}</span>
-              </Link>
-            )}
           </div>
         </header>
 

@@ -1,0 +1,20 @@
+﻿# build output
+backend/target/
+**/target/
+# node
+node_modules/
+frontend/dist/
+# runtime data
+backend/data/screenshots/
+backend/data/*.mv.db
+backend/data/*.trace.db
+*.log
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+# secrets
+.env
+*.env.local

@@ -8,10 +8,10 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface WebsiteSnapshotRepository extends JpaRepository<WebsiteSnapshot, Long> {
-    Optional<WebsiteSnapshot> findTopByUserIdAndCanonicalUrlOrderByVersionNumberDesc(Long userId, String canonicalUrl);
-    Optional<WebsiteSnapshot> findTopByUserIsNullAndCanonicalUrlOrderByVersionNumberDesc(String canonicalUrl);
-    List<WebsiteSnapshot> findByUserIdAndCanonicalUrlOrderByVersionNumberDesc(Long userId, String canonicalUrl);
+    Optional<WebsiteSnapshot> findTopByUrlHashOrderByVersionNumberDesc(String urlHash);
+    Optional<WebsiteSnapshot> findTopByCanonicalUrlOrderByVersionNumberDesc(String canonicalUrl);
+    List<WebsiteSnapshot> findByUrlHashOrderByVersionNumberDesc(String urlHash);
     List<WebsiteSnapshot> findByCanonicalUrlOrderByVersionNumberDesc(String canonicalUrl);
-    List<WebsiteSnapshot> findByUserIdOrderByCreatedAtDesc(Long userId);
+    List<WebsiteSnapshot> findAllByOrderByCreatedAtDesc();
     Optional<WebsiteSnapshot> findByScanId(Long scanId);
 }

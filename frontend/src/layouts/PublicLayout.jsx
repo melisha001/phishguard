@@ -1,11 +1,8 @@
 import React from 'react';
 import { Link, Outlet } from 'react-router-dom';
-import { ShieldCheck, ArrowRight, LogIn, UserPlus } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { ShieldCheck, ArrowRight } from 'lucide-react';
 
 export default function PublicLayout() {
-  const { isAuthenticated } = useAuth();
-
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--bg-primary)' }}>
       <header style={{
@@ -38,7 +35,7 @@ export default function PublicLayout() {
               PhishGuard <span style={{ color: 'var(--accent-cyan)' }}>AI</span>
             </div>
             <div style={{ fontSize: '11px', color: 'var(--text-dim)', marginTop: '-2px' }}>
-              Intelligent Threat Protection
+              Open Threat Intelligence Platform
             </div>
           </div>
         </Link>
@@ -48,23 +45,13 @@ export default function PublicLayout() {
           <Link to="/scanner/website" style={{ color: 'var(--text-muted)', textDecoration: 'none', fontSize: '13px', fontWeight: '600' }}>Website Analyzer</Link>
           <Link to="/scanner/email" style={{ color: 'var(--text-muted)', textDecoration: 'none', fontSize: '13px', fontWeight: '600' }}>Email</Link>
           <Link to="/scanner/qr" style={{ color: 'var(--text-muted)', textDecoration: 'none', fontSize: '13px', fontWeight: '600' }}>QR & Brand</Link>
+          <Link to="/history" style={{ color: 'var(--text-muted)', textDecoration: 'none', fontSize: '13px', fontWeight: '600' }}>History</Link>
         </nav>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          {isAuthenticated ? (
-            <Link to="/dashboard" className="btn-cyber-primary" style={{ textDecoration: 'none', padding: '8px 16px', fontSize: '13px' }}>
-              Open Console <ArrowRight size={14} />
-            </Link>
-          ) : (
-            <>
-              <Link to="/login" className="btn-cyber-secondary" style={{ textDecoration: 'none', padding: '7px 14px', fontSize: '13px' }}>
-                <LogIn size={14} /> Sign In
-              </Link>
-              <Link to="/register" className="btn-cyber-primary" style={{ textDecoration: 'none', padding: '7px 14px', fontSize: '13px' }}>
-                <UserPlus size={14} /> Register
-              </Link>
-            </>
-          )}
+          <Link to="/dashboard" className="btn-cyber-primary" style={{ textDecoration: 'none', padding: '8px 16px', fontSize: '13px' }}>
+            Open Console <ArrowRight size={14} />
+          </Link>
         </div>
       </header>
 

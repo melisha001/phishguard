@@ -1,13 +1,12 @@
 package com.phishguard.controller;
 
 import com.phishguard.dto.*;
-import com.phishguard.security.UserPrincipal;
 import com.phishguard.service.UrlScanService;
 import com.phishguard.service.impl.MultiModalScanService;
+import com.phishguard.util.UrlNormalizer;
 import jakarta.validation.Valid;
 import java.util.*;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -26,68 +25,42 @@ public class ScanController {
     }
 
     @PostMapping("/url")
-    public ResponseEntity<ApiResponse<UrlScanResponse>> scanUrl(
-        @Valid @RequestBody UrlScanRequest request,
-        @AuthenticationPrincipal UserPrincipal currentUser
-    ) {
-        Long userId = (currentUser != null) ? currentUser.getId() : null;
-        UrlScanResponse response = urlScanService.scanUrl(request, userId);
+    public ResponseEntity<ApiResponse<UrlScanResponse>> scanUrl(@Valid @RequestBody UrlScanRequest request) {
+        UrlNormalizer.validatePublicUrlInput(request.getUrl());
+        UrlScanResponse response = urlScanService.scanUrl(request);
         return ResponseEntity.ok(ApiResponse.success("URL analysis completed", response));
     }
 
     @GetMapping("/url/{id}")
-    public ResponseEntity<ApiResponse<UrlScanResponse>> getUrlScan(
-        @PathVariable Long id,
-        @AuthenticationPrincipal UserPrincipal currentUser
-    ) {
-        Long userId = (currentUser != null) ? currentUser.getId() : null;
-        boolean isAdmin = currentUser != null && currentUser.getAuthorities().stream()
-            .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
-        UrlScanResponse response = urlScanService.getUrlScanDetails(id, userId, isAdmin);
+    public ResponseEntity<ApiResponse<UrlScanResponse>> getUrlScan(@PathVariable String id) {
+        UrlScanResponse response = urlScanService.getUrlScanDetailsByIdOrPublicId(id);
         return ResponseEntity.ok(ApiResponse.success("URL scan details retrieved", response));
     }
 
     @PostMapping("/website")
-    public ResponseEntity<ApiResponse<UrlScanResponse>> scanWebsite(
-        @Valid @RequestBody UrlScanRequest request,
-        @AuthenticationPrincipal UserPrincipal currentUser
-    ) {
-        Long userId = (currentUser != null) ? currentUser.getId() : null;
-        UrlScanResponse response = urlScanService.scanWebsite(request, userId);
+    public ResponseEntity<ApiResponse<UrlScanResponse>> scanWebsite(@Valid @RequestBody UrlScanRequest request) {
+        UrlNormalizer.validatePublicUrlInput(request.getUrl());
+        UrlScanResponse response = urlScanService.scanWebsite(request);
         return ResponseEntity.ok(ApiResponse.success("Hybrid static + dynamic website analysis completed", response));
     }
 
     @GetMapping("/website/{id}")
-    public ResponseEntity<ApiResponse<UrlScanResponse>> getWebsiteScan(
-        @PathVariable Long id,
-        @AuthenticationPrincipal UserPrincipal currentUser
-    ) {
-        Long userId = (currentUser != null) ? currentUser.getId() : null;
-        boolean isAdmin = currentUser != null && currentUser.getAuthorities().stream()
-            .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
-        UrlScanResponse response = urlScanService.getUrlScanDetails(id, userId, isAdmin);
+    public ResponseEntity<ApiResponse<UrlScanResponse>> getWebsiteScan(@PathVariable String id) {
+        UrlScanResponse response = urlScanService.getUrlScanDetailsByIdOrPublicId(id);
         return ResponseEntity.ok(ApiResponse.success("Website scan details retrieved", response));
     }
 
     @PostMapping("/email")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> scanEmail(
-        @Valid @RequestBody EmailScanRequest request,
-        @AuthenticationPrincipal UserPrincipal currentUser
-    ) {
-        Long userId = (currentUser != null) ? currentUser.getId() : null;
+    public ResponseEntity<ApiResponse<Map<String, Object>>> scanEmail(@Valid @RequestBody EmailScanRequest request) {
         Map<String, Object> result = multiModalScanService.processEmailScan(
             request.getEmailContent(),
-            request.getSenderAddress(),
-            userId
+            request.getSenderAddress()
         );
         return ResponseEntity.ok(ApiResponse.success("Email threat analysis completed", result));
     }
 
     @PostMapping("/qr")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> scanQrCode(
-        @RequestParam("file") MultipartFile file,
-        @AuthenticationPrincipal UserPrincipal currentUser
-    ) {
+    public ResponseEntity<ApiResponse<Map<String, Object>>> scanQrCode(@RequestParam("file") MultipartFile file) {
         if (file.isEmpty()) {
             return ResponseEntity.badRequest().body(ApiResponse.error("QR Code image file cannot be empty"));
         }
@@ -96,12 +69,10 @@ public class ScanController {
         }
 
         try {
-            Long userId = (currentUser != null) ? currentUser.getId() : null;
             Map<String, Object> response = multiModalScanService.processQrScan(
                 file.getInputStream(),
                 file.getOriginalFilename(),
-                file.getSize(),
-                userId
+                file.getSize()
             );
             return ResponseEntity.ok(ApiResponse.success("QR Code processed successfully", response));
         } catch (Exception e) {
@@ -112,8 +83,7 @@ public class ScanController {
     @PostMapping("/image")
     public ResponseEntity<ApiResponse<Map<String, Object>>> scanImage(
         @RequestParam("file") MultipartFile file,
-        @RequestParam(value = "targetDomain", required = false) String targetDomain,
-        @AuthenticationPrincipal UserPrincipal currentUser
+        @RequestParam(value = "targetDomain", required = false) String targetDomain
     ) {
         if (file.isEmpty()) {
             return ResponseEntity.badRequest().body(ApiResponse.error("Brand logo file cannot be empty"));
@@ -123,12 +93,10 @@ public class ScanController {
         }
 
         try {
-            Long userId = (currentUser != null) ? currentUser.getId() : null;
             Map<String, Object> result = multiModalScanService.processImageScan(
                 file.getInputStream(),
                 file.getOriginalFilename(),
-                targetDomain,
-                userId
+                targetDomain
             );
             return ResponseEntity.ok(ApiResponse.success("Brand imagery inspected successfully", result));
         } catch (Exception e) {

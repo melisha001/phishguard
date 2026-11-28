@@ -26,7 +26,6 @@ public class MultiModalScanService {
     private final QrScanRepository qrScanRepository;
     private final ImageScanRepository imageScanRepository;
     private final DetectedIndicatorRepository indicatorRepository;
-    private final UserRepository userRepository;
 
     public MultiModalScanService(
         EmailThreatAnalyzer emailAnalyzer,
@@ -37,8 +36,7 @@ public class MultiModalScanService {
         EmailScanRepository emailScanRepository,
         QrScanRepository qrScanRepository,
         ImageScanRepository imageScanRepository,
-        DetectedIndicatorRepository indicatorRepository,
-        UserRepository userRepository
+        DetectedIndicatorRepository indicatorRepository
     ) {
         this.emailAnalyzer = emailAnalyzer;
         this.qrAnalyzer = qrAnalyzer;
@@ -49,19 +47,17 @@ public class MultiModalScanService {
         this.qrScanRepository = qrScanRepository;
         this.imageScanRepository = imageScanRepository;
         this.indicatorRepository = indicatorRepository;
-        this.userRepository = userRepository;
     }
 
     @Transactional
-    public Map<String, Object> processEmailScan(String content, String sender, Long currentUserId) {
+    public Map<String, Object> processEmailScan(String content, String sender) {
         EmailThreatAnalyzer.EmailAnalysisResult result = emailAnalyzer.analyzeEmail(content, sender);
-        User operator = currentUserId != null ? userRepository.findById(currentUserId).orElse(null) : null;
 
         String category = mapCategory(result.computedScore());
         String summaryInput = (sender != null && !sender.isBlank() ? "[" + sender.trim() + "] " : "")
             + (content.length() > 140 ? content.substring(0, 140) + "..." : content);
 
-        Scan scan = scanRepository.save(new Scan(operator, "EMAIL", summaryInput, result.computedScore(), category));
+        Scan scan = scanRepository.save(new Scan("EMAIL", summaryInput, result.computedScore(), category));
 
         EmailScan emailEntity = new EmailScan();
         emailEntity.setScan(scan);
@@ -96,9 +92,8 @@ public class MultiModalScanService {
     }
 
     @Transactional
-    public Map<String, Object> processQrScan(InputStream stream, String filename, long sizeBytes, Long currentUserId) {
+    public Map<String, Object> processQrScan(InputStream stream, String filename, long sizeBytes) {
         QrCodePhishingAnalyzer.QrScanResult qrResult = qrAnalyzer.decodeAndAnalyze(stream, filename, sizeBytes);
-        User operator = currentUserId != null ? userRepository.findById(currentUserId).orElse(null) : null;
 
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("decodedPayload", qrResult.decodedPayload());
@@ -114,14 +109,13 @@ public class MultiModalScanService {
         int score = 15;
         String category = RiskScoringEngine.RiskCategory.LOW_RISK.name();
         if (qrResult.isUrl()) {
-            UrlScanResponse urlAnalysis = urlScanService.scanUrl(new UrlScanRequest(qrResult.decodedPayload()), currentUserId);
+            UrlScanResponse urlAnalysis = urlScanService.scanUrl(new UrlScanRequest(qrResult.decodedPayload()));
             response.put("urlThreatAnalysis", urlAnalysis);
             score = urlAnalysis.getRiskScore();
             category = urlAnalysis.getRiskCategory();
         }
 
         Scan qrMasterScan = scanRepository.save(new Scan(
-            operator,
             "QR",
             qrResult.decodedPayload() != null ? qrResult.decodedPayload() : filename,
             score,
@@ -141,15 +135,14 @@ public class MultiModalScanService {
     }
 
     @Transactional
-    public Map<String, Object> processImageScan(InputStream stream, String filename, String targetDomain, Long currentUserId) {
+    public Map<String, Object> processImageScan(InputStream stream, String filename, String targetDomain) {
         BrandImageAndLogoAnalyzer.BrandInspectionResult result = brandAnalyzer.inspectBrandImage(stream, targetDomain);
-        User operator = currentUserId != null ? userRepository.findById(currentUserId).orElse(null) : null;
 
         int score = result.potentialImpersonation() ? 75 : (result.matchedBrand() != null ? 25 : 10);
         String category = mapCategory(score);
         String target = targetDomain != null && !targetDomain.isBlank() ? targetDomain : filename;
 
-        Scan scan = scanRepository.save(new Scan(operator, "IMAGE", target, score, category));
+        Scan scan = scanRepository.save(new Scan("IMAGE", target, score, category));
         ImageScan imageEntity = new ImageScan();
         imageEntity.setScan(scan);
         imageEntity.setOriginalFileName(filename);

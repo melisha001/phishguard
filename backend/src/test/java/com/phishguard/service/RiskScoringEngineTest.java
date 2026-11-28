@@ -65,7 +65,7 @@ class RiskScoringEngineTest {
         );
 
         assertTrue(result.finalScore() >= 80);
-        assertNotEquals(result.finalScore(), result.ruleScore(), "Combined score should differ from rule-only score when ML confidence is high");
+        assertEquals(result.finalScore(), result.ruleScore(), "Final score must equal sum of tier contributions (ML is experimental/reference-only)");
         long dupCount = result.detectedIndicators().stream().filter(s -> s.equals("Duplicate warning")).count();
         assertEquals(1, dupCount, "Duplicate warnings must be deduplicated");
     }

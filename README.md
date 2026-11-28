@@ -38,7 +38,6 @@ $env:SPRING_PROFILES_ACTIVE="mysql"
 $env:DB_URL="jdbc:mysql://localhost:3306/phishguard_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
 $env:DB_USERNAME="root"
 $env:DB_PASSWORD="your_mysql_password"
-$env:JWT_SECRET="Your256BitPlusSecretKeyHere"
 ```
 *(If MySQL is not running locally, keep the default `dev` profile — Spring Boot uses H2 automatically.)*
 
@@ -59,10 +58,6 @@ mvn exec:java -e -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.args="inst
 **Manual Launch:**
 - **Backend:** `cd backend; mvn spring-boot:run "-Dspring-boot.run.profiles=dev"` (port `8080`)
 - **Frontend:** `cd frontend; npm install; npm run dev` (port `5173`)
-
-### Default Seeded Admin Account
-- **Username:** `admin`
-- **Password:** `Admin@123456`
 
 ---
 

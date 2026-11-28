@@ -1,12 +1,12 @@
 import api from './api';
 
 export const scanUrlApi = async (url) => {
-  const response = await api.post('/scan/url', { url });
+  const response = await api.post('/scan/url', { url }, { timeout: 25000 });
   return response.data;
 };
 
 export const scanWebsiteApi = async (url) => {
-  const response = await api.post('/scan/website', { url });
+  const response = await api.post('/scan/website', { url }, { timeout: 35000 });
   return response.data;
 };
 
@@ -70,27 +70,7 @@ export const rescanWebsiteApi = async (websiteId) => {
 };
 
 export const fetchDashboardMetrics = async () => {
-  const response = await api.get('/dashboard/user');
-  return response.data;
-};
-
-export const fetchAdminDashboardApi = async () => {
-  const response = await api.get('/dashboard/admin');
-  return response.data;
-};
-
-export const fetchAdminUsersApi = async () => {
-  const response = await api.get('/admin/users');
-  return response.data;
-};
-
-export const toggleAdminUserStatusApi = async (id, active) => {
-  const response = await api.put(`/admin/users/${id}/status`, null, { params: { active } });
-  return response.data;
-};
-
-export const updateAdminUserRoleApi = async (id, roleName) => {
-  const response = await api.put(`/admin/users/${id}/role`, null, { params: { roleName } });
+  const response = await api.get('/dashboard/public');
   return response.data;
 };
 
@@ -106,11 +86,6 @@ export const fetchScanByIdApi = async (id) => {
 
 export const deleteScanApi = async (scanId) => {
   const response = await api.delete(`/scans/${scanId}`);
-  return response.data;
-};
-
-export const updateProfileApi = async (payload) => {
-  const response = await api.put('/auth/profile', payload);
   return response.data;
 };
 
@@ -130,6 +105,18 @@ export const downloadPdfReportBlobApi = async (scanId) => {
   const link = document.createElement('a');
   link.href = blobUrl;
   link.setAttribute('download', `PhishGuard_Report_${scanId}.pdf`);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(blobUrl);
+};
+
+export const downloadJsonReportApi = async (scanId) => {
+  const response = await api.get(`/reports/${scanId}/json`, { responseType: 'blob' });
+  const blobUrl = window.URL.createObjectURL(new Blob([response.data], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = blobUrl;
+  link.setAttribute('download', `PhishGuard_Report_${scanId}.json`);
   document.body.appendChild(link);
   link.click();
   link.remove();

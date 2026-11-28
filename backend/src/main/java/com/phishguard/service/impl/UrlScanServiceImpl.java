@@ -11,17 +11,17 @@ import com.phishguard.dto.UrlScanResponse;
 import com.phishguard.entity.DetectedIndicator;
 import com.phishguard.entity.DomainAnalysis;
 import com.phishguard.entity.Scan;
+import com.phishguard.entity.ScanEvidence;
 import com.phishguard.entity.ScanResult;
-import com.phishguard.entity.User;
 import com.phishguard.entity.WebsiteChangeEvent;
 import com.phishguard.entity.WebsiteSnapshot;
 import com.phishguard.exception.ResourceNotFoundException;
 import com.phishguard.ml.WekaUrlClassifier;
 import com.phishguard.repository.DetectedIndicatorRepository;
 import com.phishguard.repository.DomainAnalysisRepository;
+import com.phishguard.repository.ScanEvidenceRepository;
 import com.phishguard.repository.ScanRepository;
 import com.phishguard.repository.ScanResultRepository;
-import com.phishguard.repository.UserRepository;
 import com.phishguard.repository.WebsiteSnapshotRepository;
 import com.phishguard.service.RiskScoringEngine;
 import com.phishguard.service.UrlScanService;
@@ -34,7 +34,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -54,7 +53,7 @@ public class UrlScanServiceImpl implements UrlScanService {
     private final DomainAnalysisRepository domainAnalysisRepository;
     private final WebsiteSnapshotRepository snapshotRepository;
     private final WebsiteComparisonService comparisonService;
-    private final UserRepository userRepository;
+    private final ScanEvidenceRepository scanEvidenceRepository;
 
     public UrlScanServiceImpl(
         UrlLexicalAnalyzer lexicalAnalyzer,
@@ -70,7 +69,7 @@ public class UrlScanServiceImpl implements UrlScanService {
         DomainAnalysisRepository domainAnalysisRepository,
         WebsiteSnapshotRepository snapshotRepository,
         WebsiteComparisonService comparisonService,
-        UserRepository userRepository
+        ScanEvidenceRepository scanEvidenceRepository
     ) {
         this.lexicalAnalyzer = lexicalAnalyzer;
         this.typosquattingDetector = typosquattingDetector;
@@ -85,22 +84,22 @@ public class UrlScanServiceImpl implements UrlScanService {
         this.domainAnalysisRepository = domainAnalysisRepository;
         this.snapshotRepository = snapshotRepository;
         this.comparisonService = comparisonService;
-        this.userRepository = userRepository;
+        this.scanEvidenceRepository = scanEvidenceRepository;
     }
 
     @Override
     @Transactional
-    public UrlScanResponse scanUrl(UrlScanRequest request, Long currentUserId) {
-        return executeScan(request, currentUserId, false, "URL");
+    public UrlScanResponse scanUrl(UrlScanRequest request) {
+        return executeScan(request, false, "URL");
     }
 
     @Override
     @Transactional
-    public UrlScanResponse scanWebsite(UrlScanRequest request, Long currentUserId) {
-        return executeScan(request, currentUserId, true, "WEBSITE");
+    public UrlScanResponse scanWebsite(UrlScanRequest request) {
+        return executeScan(request, true, "WEBSITE");
     }
 
-    private UrlScanResponse executeScan(UrlScanRequest request, Long currentUserId, boolean includeDynamic, String scanType) {
+    private UrlScanResponse executeScan(UrlScanRequest request, boolean includeDynamic, String scanType) {
         String url = request.getUrl().trim();
 
         // 1. Lexical inspection
@@ -130,8 +129,77 @@ public class UrlScanServiceImpl implements UrlScanService {
             ? playwrightAnalyzer.analyzeDynamic(url)
             : null;
 
-        // 6. Weka Machine Learning Inference
+        // 5c. Unified Redirect-Chain & Final Destination Analysis (Playwright is source of truth when COMPLETED; static is fallback)
+        String normalizedStartUrl = url.contains("://") ? url : "https://" + url;
+        boolean dynamicCompleted = dynamicResult != null
+            && dynamicResult.status() == PlaywrightBehaviorAnalyzer.DynamicStatus.COMPLETED;
+
+        Set<String> redirectChainSet = new LinkedHashSet<>();
+        redirectChainSet.add(normalizedStartUrl);
+        if (dynamicCompleted && dynamicResult.redirectChain() != null) {
+            redirectChainSet.addAll(dynamicResult.redirectChain());
+        }
+        if (webContent.redirectDestinations() != null) {
+            redirectChainSet.addAll(webContent.redirectDestinations());
+        }
+        if (!dynamicCompleted && dynamicResult != null && dynamicResult.redirectChain() != null) {
+            redirectChainSet.addAll(dynamicResult.redirectChain());
+        }
+        List<String> combinedRedirectChain = new ArrayList<>(redirectChainSet);
+
+        int effectiveRedirectCount = dynamicCompleted
+            ? Math.max(dynamicResult.redirectCount(), webContent.redirectCount())
+            : Math.max(webContent.redirectCount(), dynamicResult != null ? dynamicResult.redirectCount() : 0);
+
+        String finalDestinationUrl = (dynamicResult != null && dynamicResult.finalUrl() != null
+                && !dynamicResult.finalUrl().isBlank() && !dynamicResult.finalUrl().equals(normalizedStartUrl))
+            ? dynamicResult.finalUrl()
+            : (webContent.finalUrl() != null && !webContent.finalUrl().isBlank() ? webContent.finalUrl() : normalizedStartUrl);
+
+        int redirectEventsCount = 0; // handled in dynamicResult.redirectCount()
+        // Only count cross-domain redirects from actual redirects/popups, not normal visible <a> link clicks
+        List<String> nonLinkClickChain = new ArrayList<>();
+        nonLinkClickChain.add(normalizedStartUrl);
+        if (dynamicCompleted && dynamicResult.evidenceEvents() != null) {
+            for (var ev : dynamicResult.evidenceEvents()) {
+                if ("HTTP_3XX".equals(ev.type()) || "META_REFRESH".equals(ev.type())
+                        || "JS_NAVIGATION".equals(ev.type()) || "UNEXPECTED_REDIRECT".equals(ev.type())
+                        || "UNEXPECTED_POPUP".equals(ev.type()) || "POPUP".equals(ev.type())) {
+                    if (ev.toUrl() != null && (ev.toUrl().startsWith("http://") || ev.toUrl().startsWith("https://"))) {
+                        nonLinkClickChain.add(ev.toUrl());
+                    }
+                }
+            }
+        }
+        if (webContent.redirectDestinations() != null) {
+            nonLinkClickChain.addAll(webContent.redirectDestinations());
+        }
+        int crossDomainRedirectCount = countCrossDomainRedirects(nonLinkClickChain);
+        boolean protocolDowngrade = hasProtocolDowngrade(combinedRedirectChain);
+        boolean redirectLoopDetected = webContent.redirectLoopDetected()
+            || (dynamicResult != null && dynamicResult.redirectLoopDetected());
+
+        // Check typosquatting on final destination host too if redirected
+        String finalHost = extractHost(finalDestinationUrl);
+        String initialRegistrableDomain = extractRegistrableDomain(host);
+        TyposquattingDetector.TyposquatResult finalTyposquat = (!finalHost.isEmpty() && !finalHost.equalsIgnoreCase(host))
+            ? typosquattingDetector.evaluate(finalHost)
+            : typosquat;
+        boolean anyTyposquat = typosquat.potentialImpersonation() || finalTyposquat.potentialImpersonation();
+        String targetedBrand = typosquat.targetedBrand() != null ? typosquat.targetedBrand() : finalTyposquat.targetedBrand();
+
+        // 6. Weka Machine Learning Inference (evaluate initial URL and final redirected destination if different)
         WekaUrlClassifier.PredictionResult mlResult = mlClassifier.predict(lexical);
+        String mlEvaluatedUrl = url;
+        if (!finalDestinationUrl.equalsIgnoreCase(normalizedStartUrl)) {
+            UrlLexicalAnalyzer.LexicalAnalysisResult finalLexical = lexicalAnalyzer.analyze(finalDestinationUrl);
+            WekaUrlClassifier.PredictionResult finalMlResult = mlClassifier.predict(finalLexical);
+            if (finalMlResult.isModelAvailable() && (!mlResult.isModelAvailable()
+                    || finalMlResult.phishingProbability() > mlResult.phishingProbability())) {
+                mlResult = finalMlResult;
+                mlEvaluatedUrl = finalDestinationUrl;
+            }
+        }
         Integer mlPhishingConfidence = mlResult.isModelAvailable() ? (int) Math.round(mlResult.phishingProbability()) : null;
 
         // 7. Track unavailable modules so incomplete checks aren't reported as safe
@@ -139,64 +207,172 @@ public class UrlScanServiceImpl implements UrlScanService {
         if (domainNet.resolvedIp() == null || domainNet.resolvedIp().isBlank()) {
             unavailableModules.add("DNS_RESOLUTION");
         }
-        if (!sslRes.sslValid() && sslRes.warnings().stream().anyMatch(w -> w.toLowerCase().contains("failed") || w.toLowerCase().contains("unavailable"))) {
+        if (!sslRes.sslValid() && sslRes.warnings().stream().anyMatch(w -> w.toLowerCase().contains("failed") || w.toLowerCase().contains("unavailable") || w.toLowerCase().contains("unable"))) {
             unavailableModules.add("SSL_HANDSHAKE");
         }
-        if (webContent.pageTitle().isEmpty() && webContent.formCount() == 0 && !webContent.ssrfBlocked()
-                && webContent.warnings().stream().anyMatch(w -> w.toLowerCase().contains("failed") || w.toLowerCase().contains("timed out"))) {
+        if (!webContent.contentFetched() && !webContent.ssrfBlocked()) {
             unavailableModules.add("STATIC_WEB_CONTENT");
         }
         if (!mlResult.isModelAvailable()) {
             unavailableModules.add("ML_CLASSIFIER");
         }
-        if (dynamicResult != null && dynamicResult.status() != PlaywrightBehaviorAnalyzer.DynamicStatus.COMPLETED) {
+        if (dynamicResult != null && !dynamicCompleted) {
             unavailableModules.add("DYNAMIC_BEHAVIOR");
         }
 
-        boolean sufficientData = !(unavailableModules.contains("DNS_RESOLUTION") && unavailableModules.contains("STATIC_WEB_CONTENT"));
+        boolean contentAvailable = includeDynamic
+            ? dynamicCompleted
+            : webContent.contentFetched();
+        boolean sufficientData = webContent.ssrfBlocked()
+            || (!unavailableModules.contains("DNS_RESOLUTION") && contentAvailable);
 
-        // 8. Aggregate all warnings
+        // 8. Aggregate all warnings & detect click-triggered cross-domain events
         List<String> combinedWarnings = new ArrayList<>();
         combinedWarnings.addAll(lexical.warnings());
         combinedWarnings.addAll(domainNet.warnings());
         combinedWarnings.addAll(sslRes.warnings());
         combinedWarnings.addAll(webContent.warnings());
+        boolean clickTriggeredCrossDomainNav = false;
+        boolean anyDynamicEvidence = false;
+        boolean unexpectedRedirectOrPopup = false;
+        boolean protocolHandlerTriggered = false;
+        boolean globalClickHandlerDetected = false;
+        int outboundLinkClickCount = 0;
+
         if (dynamicResult != null) {
             combinedWarnings.addAll(dynamicResult.warnings());
+            List<PlaywrightBehaviorAnalyzer.DynamicEvidence> evs = dynamicResult.evidenceEvents();
+            if (evs != null && !evs.isEmpty()) {
+                for (PlaywrightBehaviorAnalyzer.DynamicEvidence ev : evs) {
+                    String type = ev.type();
+                    if ("OUTBOUND_LINK_CLICK".equals(type)) {
+                        outboundLinkClickCount++;
+                        continue;
+                    }
+                    if ("LINK_CLICK".equals(type) || "SAME_DOMAIN_NAVIGATION".equals(type) || "SPA_NAVIGATION".equals(type)) {
+                        continue;
+                    }
+                    anyDynamicEvidence = true;
+
+                    if ("GLOBAL_CLICK_HANDLER".equals(type)) {
+                        globalClickHandlerDetected = true;
+                    } else if ("EXTERNAL_PROTOCOL_HANDLER_TRIGGER".equals(type)) {
+                        protocolHandlerTriggered = true;
+                        combinedWarnings.add(ev.details());
+                    } else if ("UNEXPECTED_REDIRECT".equals(type) || "UNEXPECTED_POPUP".equals(type)) {
+                        unexpectedRedirectOrPopup = true;
+                        clickTriggeredCrossDomainNav = true;
+                        combinedWarnings.add(ev.details());
+                    } else {
+                        boolean isClickOrTap = "CLICK".equals(ev.trigger()) || "TAP".equals(ev.trigger());
+                        boolean isNavOrPopup = "POPUP".equals(type) || "JS_NAVIGATION".equals(type) || "HTTP_3XX".equals(type);
+                        if (isClickOrTap && isNavOrPopup) {
+                            String toDomain = extractRegistrableDomain(extractHost(ev.toUrl()));
+                            if (!toDomain.isEmpty() && !initialRegistrableDomain.isEmpty() && !toDomain.equals(initialRegistrableDomain)) {
+                                clickTriggeredCrossDomainNav = true;
+                                unexpectedRedirectOrPopup = true;
+                                String label = "POPUP".equals(type) ? "Cross-domain popup opened" : "Cross-domain redirect triggered";
+                                combinedWarnings.add(label + " after " + ev.trigger() + " #" + ev.gestureIndex()
+                                    + " (" + ev.contextType().toLowerCase() + ") -> " + toDomain);
+                            }
+                        }
+                    }
+                }
+            }
+            if (dynamicResult.popupCount() > 0 || dynamicResult.hiddenIframeCount() > 0
+                    || dynamicResult.downloadAttemptCount() > 0 || dynamicResult.jsInjectedFormDetected()
+                    || dynamicResult.clickHijackOverlayDetected()) {
+                anyDynamicEvidence = true;
+            }
         }
-        if (typosquat.potentialImpersonation() && typosquat.targetedBrand() != null) {
-            combinedWarnings.add("Potential brand impersonation / typosquatting targeting: " + typosquat.targetedBrand());
+        if (crossDomainRedirectCount > 0) {
+            combinedWarnings.add("Redirect chain crossed " + crossDomainRedirectCount + " external domain boundary(ies) ending at: " + finalHost);
+        }
+        if (protocolDowngrade) {
+            combinedWarnings.add("Redirect chain downgraded connection from HTTPS to unencrypted HTTP");
+        }
+        if (anyTyposquat && targetedBrand != null) {
+            combinedWarnings.add("Potential brand impersonation / typosquatting targeting: " + targetedBrand);
         }
 
-        boolean hasExternalPwdForm = (webContent.hasPasswordFields() && webContent.hasExternalFormActions())
-            || (dynamicResult != null && dynamicResult.dynamicPasswordFieldCount() > 0 && !dynamicResult.dynamicExternalFormDestinations().isEmpty());
+        boolean hasExternalPwdForm = webContent.warnings().stream()
+                .anyMatch(w -> w.contains("Form submits credentials to external destination")
+                    || w.contains("CRITICAL: Password input field submits to an external"))
+            || (dynamicResult != null && !dynamicResult.dynamicExternalFormDestinations().isEmpty());
+        boolean brandMismatchDetected = webContent.warnings().stream().anyMatch(w -> w.startsWith("Brand mismatch:"));
+        boolean piracyHeuristicDetected = webContent.warnings().stream().anyMatch(w -> w.startsWith("Content category: piracy"))
+            || (dynamicResult != null && hasPiracyTitle(dynamicResult.dynamicTitle()));
 
-        // 9. Multi-Layer Centralized Risk Scoring
-        RiskScoringEngine.RiskScoreResult riskResult = riskEngine.evaluateRisk(
-            lexical.computedSubScore(),
-            mlPhishingConfidence,
-            typosquat.potentialImpersonation(),
-            sslRes.sslValid(),
-            lexical.hasIpAddress() || domainNet.isPrivateOrLocalIp(),
-            hasExternalPwdForm,
-            combinedWarnings,
-            sufficientData,
-            unavailableModules
-        );
+        boolean ssrfBlocked = webContent.ssrfBlocked() || domainNet.isPrivateOrLocalIp();
 
-        // 10. Persistence (Scan + ScanResult + DetectedIndicators)
-        User operator = null;
-        if (currentUserId != null) {
-            operator = userRepository.findById(currentUserId).orElse(null);
+        RiskScoringEngine.RiskScoreResult riskResult;
+        if (ssrfBlocked) {
+            List<String> ssrfInds = combinedWarnings.stream()
+                .filter(w -> w.toLowerCase().contains("ssrf") || w.toLowerCase().contains("private") || w.toLowerCase().contains("restricted"))
+                .distinct()
+                .collect(Collectors.toList());
+            if (ssrfInds.isEmpty()) {
+                ssrfInds = List.of("SSRF blocked: Target resolves to a private, loopback, or restricted destination.");
+            }
+            riskResult = new RiskScoringEngine.RiskScoreResult(
+                null,
+                null,
+                RiskScoringEngine.RiskCategory.BLOCKED,
+                "BLOCKED (SSRF PROTECTION)",
+                ssrfInds,
+                List.of("Request blocked by SSRF guard. Internal, loopback, and metadata addresses cannot be scanned."),
+                false,
+                List.of("SSRF_BLOCKED")
+            );
+        } else {
+            RiskScoringEngine.RedirectAndContentSignals extraSignals = new RiskScoringEngine.RedirectAndContentSignals(
+                effectiveRedirectCount,
+                crossDomainRedirectCount,
+                redirectLoopDetected,
+                protocolDowngrade,
+                webContent.suspiciousContentKeywords().size(),
+                brandMismatchDetected,
+                dynamicResult != null ? dynamicResult.popupCount() : 0,
+                dynamicResult != null ? dynamicResult.hiddenIframeCount() : 0,
+                dynamicResult != null ? dynamicResult.downloadAttemptCount() : 0,
+                dynamicResult != null && dynamicResult.jsInjectedFormDetected(),
+                dynamicResult != null && dynamicResult.clickHijackOverlayDetected(),
+                clickTriggeredCrossDomainNav,
+                dynamicResult != null ? dynamicResult.thirdPartyDomainCount() : 0,
+                anyDynamicEvidence,
+                piracyHeuristicDetected,
+                unexpectedRedirectOrPopup,
+                protocolHandlerTriggered,
+                globalClickHandlerDetected,
+                outboundLinkClickCount
+            );
+
+            // 9. Multi-Layer Centralized Risk Scoring
+            riskResult = riskEngine.evaluateRisk(
+                lexical.computedSubScore(),
+                mlPhishingConfidence,
+                anyTyposquat,
+                sslRes.sslValid(),
+                lexical.hasIpAddress() || domainNet.isPrivateOrLocalIp(),
+                hasExternalPwdForm,
+                combinedWarnings,
+                sufficientData,
+                unavailableModules,
+                extraSignals
+            );
         }
+
+        // 10. Persistence (Scan + ScanResult + DetectedIndicators) keyed by SHA-256 of canonical URL
+        String canonicalUrl = UrlNormalizer.normalize(url);
+        String urlHash = UrlNormalizer.sha256Hex(canonicalUrl);
 
         Scan scan = new Scan(
-            operator,
             scanType,
             url,
             riskResult.finalScore(),
             riskResult.category().name()
         );
+        scan.setUrlHash(urlHash);
         Scan savedScan = scanRepository.save(scan);
 
         ScanResult scanResult = new ScanResult(
@@ -217,8 +393,8 @@ public class UrlScanServiceImpl implements UrlScanService {
         domainAnalysis.setSslValid(sslRes.sslValid());
         domainAnalysis.setSslIssuer(sslRes.issuer());
         domainAnalysis.setSslExpiryDate(sslRes.expiryDate());
-        domainAnalysis.setRedirectCount(webContent.redirectCount());
-        domainAnalysis.setFinalDestinationUrl(webContent.finalUrl());
+        domainAnalysis.setRedirectCount(effectiveRedirectCount);
+        domainAnalysis.setFinalDestinationUrl(finalDestinationUrl);
         domainAnalysis.setShortener(lexical.isShortener());
         domainAnalysis.setSubdomainCount(lexical.subdomainCount());
         domainAnalysisRepository.save(domainAnalysis);
@@ -235,16 +411,34 @@ public class UrlScanServiceImpl implements UrlScanService {
                 indicatorText
             ));
         }
+        if (riskResult.evidenceItems() != null) {
+            for (RiskScoringEngine.EvidenceRecord ev : riskResult.evidenceItems()) {
+                scanEvidenceRepository.save(new ScanEvidence(
+                    savedScan,
+                    ev.category(),
+                    ev.tier(),
+                    ev.description(),
+                    ev.severity(),
+                    ev.timestampMs(),
+                    ev.trigger(),
+                    ev.clickedElement(),
+                    ev.declaredHref(),
+                    ev.actualDestination(),
+                    ev.scriptSource(),
+                    ev.scoreContribution()
+                ));
+            }
+        }
 
-        // 10b. Temporal Website Snapshot & Mutation Comparison
-        String canonicalUrl = UrlNormalizer.normalize(url);
-        WebsiteSnapshot previousSnapshot = currentUserId != null
-            ? snapshotRepository.findTopByUserIdAndCanonicalUrlOrderByVersionNumberDesc(currentUserId, canonicalUrl).orElse(null)
-            : snapshotRepository.findTopByUserIsNullAndCanonicalUrlOrderByVersionNumberDesc(canonicalUrl).orElse(null);
+        // 10b. Temporal Website Snapshot & Mutation Comparison (keyed by SHA-256 of canonical URL)
+        WebsiteSnapshot previousSnapshot = snapshotRepository
+            .findTopByUrlHashOrderByVersionNumberDesc(urlHash)
+            .or(() -> snapshotRepository.findTopByCanonicalUrlOrderByVersionNumberDesc(canonicalUrl))
+            .orElse(null);
 
         WebsiteSnapshot snapshot = new WebsiteSnapshot();
         snapshot.setScan(savedScan);
-        snapshot.setUser(operator);
+        snapshot.setUrlHash(urlHash);
         snapshot.setCanonicalUrl(canonicalUrl);
         snapshot.setVersionNumber(previousSnapshot != null ? previousSnapshot.getVersionNumber() + 1 : 1);
         snapshot.setPageTitle(dynamicResult != null && !dynamicResult.dynamicTitle().isBlank()
@@ -269,7 +463,8 @@ public class UrlScanServiceImpl implements UrlScanService {
         snapshot.setDomainName(domainNet.domainName());
         snapshot.setSslValid(sslRes.sslValid());
         snapshot.setDynamicAnalysisStatus(dynamicResult != null ? dynamicResult.status().name() : "UNAVAILABLE");
-        snapshot.setRiskScore(riskResult.finalScore());
+        snapshot.setScreenshotPath(dynamicResult != null ? dynamicResult.screenshotPath() : null);
+        snapshot.setRiskScore(riskResult.finalScore() != null ? riskResult.finalScore() : 0);
         snapshot.setRiskCategory(riskResult.category().name());
         WebsiteSnapshot savedSnapshot = snapshotRepository.save(snapshot);
 
@@ -314,11 +509,37 @@ public class UrlScanServiceImpl implements UrlScanService {
 
         Map<String, Object> mlPayload = new LinkedHashMap<>();
         mlPayload.put("algorithm", "Random Forest (Weka 3.8.6)");
-        mlPayload.put("predictedClass", mlResult.predictedClass());
-        mlPayload.put("confidence", mlResult.confidence());
-        mlPayload.put("phishingProbability", mlResult.phishingProbability());
-        mlPayload.put("legitimateProbability", mlResult.legitimateProbability());
-        mlPayload.put("crossValidationAccuracy", mlResult.evaluationAccuracy());
+        mlPayload.put("experimentalLexicalOnly", true);
+        if (ssrfBlocked) {
+            mlPayload.put("predictedClass", "N/A");
+            mlPayload.put("confidence", 0.0);
+            mlPayload.put("phishingProbability", 0.0);
+            mlPayload.put("legitimateProbability", 0.0);
+            mlPayload.put("assessmentNote", "Skipped: target blocked by SSRF protection.");
+        } else if (riskResult.category() == RiskScoringEngine.RiskCategory.INCONCLUSIVE) {
+            mlPayload.put("predictedClass", "UNAVAILABLE");
+            mlPayload.put("confidence", 0.0);
+            mlPayload.put("phishingProbability", 0.0);
+            mlPayload.put("legitimateProbability", 0.0);
+            mlPayload.put("assessmentNote", "ML lexical prediction withheld because target verification was incomplete.");
+        } else {
+            mlPayload.put("predictedClass", mlResult.predictedClass());
+            mlPayload.put("confidence", mlResult.confidence());
+            mlPayload.put("phishingProbability", mlResult.phishingProbability());
+            mlPayload.put("legitimateProbability", mlResult.legitimateProbability());
+            mlPayload.put("crossValidationAccuracy", mlResult.evaluationAccuracy());
+            mlPayload.put("scope", "URL Lexical Features Only (Experimental)");
+            mlPayload.put("evaluatedUrl", mlEvaluatedUrl);
+            boolean mlSaysLegit = "legitimate".equalsIgnoreCase(mlResult.predictedClass());
+            boolean riskNotSafe = riskResult.category() != RiskScoringEngine.RiskCategory.LOW_RISK;
+            if (mlSaysLegit && riskNotSafe) {
+                mlPayload.put("assessmentNote",
+                    "Weka ML evaluates URL syntax only; final risk reflects behavioral, redirect, or content verification signals.");
+            } else if (mlSaysLegit) {
+                mlPayload.put("assessmentNote",
+                    "Lexical-only prototype model (n=30); not a guarantee of safety.");
+            }
+        }
         WekaUrlClassifier.EvaluationSummary evalSummary = mlClassifier.getEvaluationSummary();
         if (evalSummary != null) {
             mlPayload.put("precision", evalSummary.precision());
@@ -338,9 +559,14 @@ public class UrlScanServiceImpl implements UrlScanService {
 
         Map<String, Object> webContentPayload = new LinkedHashMap<>();
         webContentPayload.put("pageTitle", webContent.pageTitle());
-        webContentPayload.put("redirectCount", webContent.redirectCount());
-        webContentPayload.put("finalDestinationUrl", webContent.finalUrl());
-        webContentPayload.put("redirectDestinations", webContent.redirectDestinations());
+        webContentPayload.put("redirectCount", effectiveRedirectCount);
+        webContentPayload.put("finalDestinationUrl", finalDestinationUrl);
+        webContentPayload.put("redirectDestinations", combinedRedirectChain);
+        webContentPayload.put("crossDomainRedirectCount", crossDomainRedirectCount);
+        webContentPayload.put("redirectLoopDetected", redirectLoopDetected);
+        webContentPayload.put("httpStatusCode", webContent.httpStatusCode());
+        webContentPayload.put("contentFetched", webContent.contentFetched());
+        webContentPayload.put("fetchErrorReason", webContent.fetchErrorReason());
         webContentPayload.put("formCount", webContent.formCount());
         webContentPayload.put("hasPasswordFields", webContent.hasPasswordFields());
         webContentPayload.put("passwordFieldCount", webContent.passwordFieldCount());
@@ -364,16 +590,20 @@ public class UrlScanServiceImpl implements UrlScanService {
             domainSslPayload,
             webContentPayload
         );
+        response.setScanPublicId(savedScan.getPublicId());
         response.setRuleScore(riskResult.ruleScore());
         response.setAnalysisComplete(riskResult.analysisComplete());
         response.setUnavailableModules(riskResult.unavailableModules());
         response.setWebsiteSnapshotId(savedSnapshot.getId());
         response.setMutationSummary(mutationPayload);
+        response.setEvidenceItems(toEvidenceMaps(riskResult.evidenceItems()));
+        response.setScoreBreakdown(riskResult.scoreBreakdown());
         if (dynamicResult != null) {
             Map<String, Object> dynamicPayload = new LinkedHashMap<>();
             dynamicPayload.put("status", dynamicResult.status().name());
             dynamicPayload.put("statusReason", dynamicResult.statusReason());
             dynamicPayload.put("finalUrl", dynamicResult.finalUrl());
+            dynamicPayload.put("finalDomain", dynamicResult.finalDomain());
             dynamicPayload.put("dynamicTitle", dynamicResult.dynamicTitle());
             dynamicPayload.put("dynamicFormCount", dynamicResult.dynamicFormCount());
             dynamicPayload.put("dynamicPasswordFieldCount", dynamicResult.dynamicPasswordFieldCount());
@@ -381,6 +611,18 @@ public class UrlScanServiceImpl implements UrlScanService {
             dynamicPayload.put("observedExternalRequestDomains", dynamicResult.observedExternalRequestDomains());
             dynamicPayload.put("clientSideRedirectDetected", dynamicResult.clientSideRedirectDetected());
             dynamicPayload.put("domNodeCount", dynamicResult.domNodeCount());
+            dynamicPayload.put("redirectCount", dynamicResult.redirectCount());
+            dynamicPayload.put("crossDomainRedirectCount", dynamicResult.crossDomainRedirectCount());
+            dynamicPayload.put("redirectChain", dynamicResult.redirectChain());
+            dynamicPayload.put("redirectLoopDetected", dynamicResult.redirectLoopDetected());
+            dynamicPayload.put("popupCount", dynamicResult.popupCount());
+            dynamicPayload.put("hiddenIframeCount", dynamicResult.hiddenIframeCount());
+            dynamicPayload.put("thirdPartyDomainCount", dynamicResult.thirdPartyDomainCount());
+            dynamicPayload.put("jsInjectedFormDetected", dynamicResult.jsInjectedFormDetected());
+            dynamicPayload.put("clickHijackOverlayDetected", dynamicResult.clickHijackOverlayDetected());
+            dynamicPayload.put("downloadAttemptCount", dynamicResult.downloadAttemptCount());
+            dynamicPayload.put("screenshotPath", dynamicResult.screenshotPath());
+            dynamicPayload.put("evidenceEvents", dynamicResult.evidenceEvents());
             response.setDynamicBehaviorResult(dynamicPayload);
         }
         return response;
@@ -388,13 +630,35 @@ public class UrlScanServiceImpl implements UrlScanService {
 
     @Override
     @Transactional(readOnly = true)
-    public UrlScanResponse getUrlScanDetails(Long scanId, Long currentUserId, boolean isAdmin) {
+    public UrlScanResponse getUrlScanDetails(Long scanId) {
         Scan scan = scanRepository.findById(scanId)
             .orElseThrow(() -> new ResourceNotFoundException("Scan not found with ID: " + scanId));
+        return buildDetailsResponse(scan);
+    }
 
-        if (!isAdmin && scan.getUser() != null && (currentUserId == null || !scan.getUser().getId().equals(currentUserId))) {
-            throw new AccessDeniedException("You do not have permission to view this scan report");
+    @Override
+    @Transactional(readOnly = true)
+    public UrlScanResponse getUrlScanDetailsByIdOrPublicId(String idOrUuid) {
+        Scan scan = resolveScan(idOrUuid);
+        return buildDetailsResponse(scan);
+    }
+
+    private Scan resolveScan(String idOrUuid) {
+        if (idOrUuid != null && idOrUuid.contains("-")) {
+            return scanRepository.findByPublicId(idOrUuid)
+                .orElseThrow(() -> new ResourceNotFoundException("Scan not found with UUID: " + idOrUuid));
         }
+        try {
+            Long id = Long.parseLong(idOrUuid);
+            return scanRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Scan not found with ID: " + id));
+        } catch (NumberFormatException e) {
+            throw new ResourceNotFoundException("Scan not found: " + idOrUuid);
+        }
+    }
+
+    private UrlScanResponse buildDetailsResponse(Scan scan) {
+        Long scanId = scan.getId();
 
         ScanResult result = scanResultRepository.findByScanId(scanId).orElse(null);
         List<String> indicators = indicatorRepository.findByScanId(scanId).stream()
@@ -421,8 +685,132 @@ public class UrlScanServiceImpl implements UrlScanService {
             Map.of(),
             Map.of()
         );
+        response.setScanPublicId(scan.getPublicId());
         response.setRuleScore(result != null ? result.getRuleScore() : scan.getRiskScore());
         response.setTimestamp(scan.getCreatedAt());
+
+        List<ScanEvidence> savedEvidence = scanEvidenceRepository.findByScanIdOrderByIdAsc(scanId);
+        List<RiskScoringEngine.EvidenceRecord> evidenceDtos = savedEvidence.stream()
+            .map(ev -> new RiskScoringEngine.EvidenceRecord(
+                ev.getCategory(),
+                ev.getTier(),
+                ev.getDescription(),
+                ev.getSeverity(),
+                ev.getTimestampMs(),
+                ev.getTrigger(),
+                ev.getClickedElement(),
+                ev.getDeclaredHref(),
+                ev.getActualDestination(),
+                ev.getScriptSource(),
+                ev.getScoreContribution()
+            ))
+            .collect(Collectors.toList());
+        response.setEvidenceItems(toEvidenceMaps(evidenceDtos));
+
+        Map<String, Object> breakdown = new LinkedHashMap<>();
+        int infoPts = 0;
+        int weakPts = 0;
+        int strongPts = 0;
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (RiskScoringEngine.EvidenceRecord ev : evidenceDtos) {
+            if ("INFO".equalsIgnoreCase(ev.tier())) infoPts += ev.scoreContribution();
+            else if ("WEAK".equalsIgnoreCase(ev.tier())) weakPts += ev.scoreContribution();
+            else if ("STRONG".equalsIgnoreCase(ev.tier())) strongPts += ev.scoreContribution();
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("category", ev.category());
+            row.put("tier", ev.tier());
+            row.put("points", ev.scoreContribution());
+            row.put("trigger", ev.trigger());
+            items.add(row);
+        }
+        breakdown.put("infoPoints", infoPts);
+        breakdown.put("weakPoints", weakPts);
+        breakdown.put("strongPoints", strongPts);
+        breakdown.put("totalScore", infoPts + weakPts + strongPts);
+        breakdown.put("items", items);
+        response.setScoreBreakdown(breakdown);
         return response;
+    }
+
+    private List<Map<String, Object>> toEvidenceMaps(List<RiskScoringEngine.EvidenceRecord> records) {
+        if (records == null) return List.of();
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (RiskScoringEngine.EvidenceRecord ev : records) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("category", ev.category());
+            m.put("tier", ev.tier());
+            m.put("description", ev.description());
+            m.put("severity", ev.severity());
+            m.put("timestampMs", ev.timestampMs());
+            m.put("trigger", ev.trigger());
+            m.put("clickedElement", ev.clickedElement());
+            m.put("declaredHref", ev.declaredHref());
+            m.put("actualDestination", ev.actualDestination());
+            m.put("scriptSource", ev.scriptSource());
+            m.put("scoreContribution", ev.scoreContribution());
+            list.add(m);
+        }
+        return list;
+    }
+
+    private boolean hasPiracyTitle(String title) {
+        if (title == null || title.isBlank()) return false;
+        String lower = title.toLowerCase();
+        return lower.contains("movies download") || lower.contains("tamil movies")
+            || lower.contains("watch online free") || lower.contains("moviesda")
+            || lower.contains("tamilrockers") || lower.contains("123movies")
+            || lower.contains("filmyzilla") || lower.contains("mp4moviez");
+    }
+
+    private String extractHost(String url) {
+        if (url == null || url.isBlank()) return "";
+        try {
+            URI uri = URI.create(url.contains("://") ? url : "https://" + url);
+            return uri.getHost() != null ? uri.getHost().toLowerCase() : "";
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private String extractRegistrableDomain(String host) {
+        if (host == null || host.isBlank()) return "";
+        String clean = host.toLowerCase();
+        if (clean.startsWith("www.")) {
+            clean = clean.substring(4);
+        }
+        String[] parts = clean.split("\\.");
+        if (parts.length <= 2) return clean;
+        return parts[parts.length - 2] + "." + parts[parts.length - 1];
+    }
+
+    private int countCrossDomainRedirects(List<String> chain) {
+        if (chain == null || chain.size() < 2) return 0;
+        int crossCount = 0;
+        String prevDomain = extractRegistrableDomain(extractHost(chain.get(0)));
+        for (int i = 1; i < chain.size(); i++) {
+            String nextDomain = extractRegistrableDomain(extractHost(chain.get(i)));
+            if (!nextDomain.isEmpty() && !prevDomain.isEmpty() && !nextDomain.equals(prevDomain)) {
+                crossCount++;
+            }
+            if (!nextDomain.isEmpty()) {
+                prevDomain = nextDomain;
+            }
+        }
+        return crossCount;
+    }
+
+    private boolean hasProtocolDowngrade(List<String> chain) {
+        if (chain == null || chain.size() < 2) return false;
+        boolean sawHttps = false;
+        for (String hop : chain) {
+            if (hop == null) continue;
+            String lower = hop.toLowerCase();
+            if (lower.startsWith("https://")) {
+                sawHttps = true;
+            } else if (sawHttps && lower.startsWith("http://")) {
+                return true;
+            }
+        }
+        return false;
     }
 }

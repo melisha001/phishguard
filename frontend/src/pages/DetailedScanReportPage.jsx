@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { FileText, Download, ArrowLeft } from 'lucide-react';
-import { fetchScanByIdApi, getUrlScanDetailsApi, downloadPdfReportBlobApi } from '../services/scanService';
+import { fetchScanByIdApi, getUrlScanDetailsApi, downloadPdfReportBlobApi, downloadJsonReportApi } from '../services/scanService';
 
 export default function DetailedScanReportPage() {
   const { id } = useParams();
@@ -41,9 +41,14 @@ export default function DetailedScanReportPage() {
           </h2>
         </div>
 
-        <button onClick={() => downloadPdfReportBlobApi(id)} className="btn-cyber-primary">
-          <Download size={15} /> Download PDF Report
-        </button>
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <button onClick={() => downloadPdfReportBlobApi(id)} className="btn-cyber-primary">
+            <Download size={15} /> Download PDF Report
+          </button>
+          <button onClick={() => downloadJsonReportApi(id)} className="btn-cyber-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+            <Download size={15} /> Export JSON
+          </button>
+        </div>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px' }}>
@@ -74,6 +79,52 @@ export default function DetailedScanReportPage() {
         <div style={{ fontSize: '12px', color: 'var(--text-dim)', marginBottom: '4px' }}>Scanned Target</div>
         <div style={{ fontSize: '14px', fontFamily: 'var(--font-mono)', wordBreak: 'break-all' }}>{scan?.targetInput}</div>
       </div>
+
+      {details?.scoreBreakdown && (
+        <div className="cyber-card">
+          <h3 style={{ fontSize: '15px', fontWeight: '700', marginBottom: '10px' }}>Score Breakdown (Tiered Scoring)</h3>
+          <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', fontSize: '13px', marginBottom: '8px' }}>
+            <span>INFO: <strong>{details.scoreBreakdown.infoPoints ?? 0}</strong> pts</span>
+            <span>WEAK (capped at 15): <strong>{details.scoreBreakdown.weakPoints ?? 0}</strong> pts</span>
+            <span>STRONG: <strong>{details.scoreBreakdown.strongPoints ?? 0}</strong> pts</span>
+            <span>Total: <strong>{details.scoreBreakdown.totalScore ?? scan?.riskScore} / 100</strong></span>
+          </div>
+        </div>
+      )}
+
+      {(details?.evidenceItems || []).length > 0 && (
+        <div className="cyber-card">
+          <h3 style={{ fontSize: '15px', fontWeight: '700', marginBottom: '10px' }}>Evidence Timeline</h3>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            {details.evidenceItems.map((ev, idx) => (
+              <div key={idx} style={{ padding: '10px', borderRadius: '6px', background: 'rgba(15, 23, 42, 0.5)', border: '1px solid rgba(148, 163, 184, 0.2)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '4px' }}>
+                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '11px', fontWeight: '700', padding: '2px 6px', borderRadius: '4px', background: ev.tier === 'STRONG' ? 'rgba(239,68,68,0.2)' : ev.tier === 'WEAK' ? 'rgba(245,158,11,0.2)' : 'rgba(56,189,248,0.15)', color: ev.tier === 'STRONG' ? '#f87171' : ev.tier === 'WEAK' ? '#fbbf24' : '#38bdf8' }}>
+                      {ev.tier}
+                    </span>
+                    <span style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', color: 'var(--text-dim)' }}>{ev.trigger || 'STATIC'}</span>
+                    <strong style={{ fontSize: '13px' }}>{ev.category}</strong>
+                  </div>
+                  <span style={{ fontSize: '12px', fontWeight: '700', color: ev.scoreContribution > 0 ? '#f87171' : 'var(--text-muted)' }}>
+                    {ev.scoreContribution > 0 ? `+${ev.scoreContribution}` : ev.scoreContribution} pts
+                  </span>
+                </div>
+                <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>{ev.description}</div>
+                {(ev.clickedElement || ev.declaredHref || ev.actualDestination || ev.scriptSource) && (
+                  <div style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', color: 'var(--text-dim)', marginTop: '6px', display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                    {ev.clickedElement && <div>Element: {ev.clickedElement}</div>}
+                    {(ev.declaredHref || ev.actualDestination) && (
+                      <div>Href: {ev.declaredHref || 'N/A'} -&gt; Dest: {ev.actualDestination || 'N/A'}</div>
+                    )}
+                    {ev.scriptSource && <div>Script: {ev.scriptSource}</div>}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="cyber-card">
         <h3 style={{ fontSize: '15px', fontWeight: '700', marginBottom: '10px' }}>Detected Risk Indicators</h3>

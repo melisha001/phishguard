@@ -7,8 +7,9 @@ import java.util.Map;
 public class UrlScanResponse {
 
     private Long scanId;
+    private String scanPublicId;
     private String scannedUrl;
-    private int riskScore;
+    private Integer riskScore;
     private String riskCategory;
     private String verdict;
     private List<String> detectedIndicators;
@@ -23,13 +24,15 @@ public class UrlScanResponse {
     private Integer ruleScore;
     private boolean analysisComplete = true;
     private List<String> unavailableModules;
+    private List<Map<String, Object>> evidenceItems;
+    private Map<String, Object> scoreBreakdown;
     private Instant timestamp;
 
     public UrlScanResponse() {
         this.timestamp = Instant.now();
     }
 
-    public UrlScanResponse(Long scanId, String scannedUrl, int riskScore, String riskCategory, String verdict,
+    public UrlScanResponse(Long scanId, String scannedUrl, Integer riskScore, String riskCategory, String verdict,
                            List<String> detectedIndicators, List<String> recommendations,
                            Map<String, Object> lexicalAttributes, Map<String, Object> machineLearningResult,
                            Map<String, Object> domainAndSslResult, Map<String, Object> webContentResult) {
@@ -49,10 +52,12 @@ public class UrlScanResponse {
 
     public Long getScanId() { return scanId; }
     public void setScanId(Long scanId) { this.scanId = scanId; }
+    public String getScanPublicId() { return scanPublicId; }
+    public void setScanPublicId(String scanPublicId) { this.scanPublicId = scanPublicId; }
     public String getScannedUrl() { return scannedUrl; }
     public void setScannedUrl(String scannedUrl) { this.scannedUrl = scannedUrl; }
-    public int getRiskScore() { return riskScore; }
-    public void setRiskScore(int riskScore) { this.riskScore = riskScore; }
+    public Integer getRiskScore() { return riskScore; }
+    public void setRiskScore(Integer riskScore) { this.riskScore = riskScore; }
     public String getRiskCategory() { return riskCategory; }
     public void setRiskCategory(String riskCategory) { this.riskCategory = riskCategory; }
     public String getVerdict() { return verdict; }
@@ -81,6 +86,10 @@ public class UrlScanResponse {
     public void setAnalysisComplete(boolean analysisComplete) { this.analysisComplete = analysisComplete; }
     public List<String> getUnavailableModules() { return unavailableModules; }
     public void setUnavailableModules(List<String> unavailableModules) { this.unavailableModules = unavailableModules; }
+    public List<Map<String, Object>> getEvidenceItems() { return evidenceItems; }
+    public void setEvidenceItems(List<Map<String, Object>> evidenceItems) { this.evidenceItems = evidenceItems; }
+    public Map<String, Object> getScoreBreakdown() { return scoreBreakdown; }
+    public void setScoreBreakdown(Map<String, Object> scoreBreakdown) { this.scoreBreakdown = scoreBreakdown; }
     public Instant getTimestamp() { return timestamp; }
     public void setTimestamp(Instant timestamp) { this.timestamp = timestamp; }
 }

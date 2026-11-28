@@ -20,10 +20,8 @@ public class WebsiteSnapshot {
     @Column(name = "scan_id", insertable = false, updatable = false)
     private Long scanId;
 
-    @JsonIgnore
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id")
-    private User user;
+    @Column(name = "url_hash", length = 64)
+    private String urlHash;
 
     @Column(name = "canonical_url", nullable = false, length = 512)
     private String canonicalUrl;
@@ -70,6 +68,9 @@ public class WebsiteSnapshot {
     @Column(name = "dynamic_analysis_status", length = 20)
     private String dynamicAnalysisStatus = "UNAVAILABLE";
 
+    @Column(name = "screenshot_path", length = 512)
+    private String screenshotPath;
+
     @Column(name = "risk_score")
     private int riskScore;
 
@@ -87,8 +88,8 @@ public class WebsiteSnapshot {
     public void setScan(Scan scan) { this.scan = scan; }
     public Long getScanId() { return scanId; }
     public void setScanId(Long scanId) { this.scanId = scanId; }
-    public User getUser() { return user; }
-    public void setUser(User user) { this.user = user; }
+    public String getUrlHash() { return urlHash; }
+    public void setUrlHash(String urlHash) { this.urlHash = urlHash; }
     public String getCanonicalUrl() { return canonicalUrl; }
     public void setCanonicalUrl(String canonicalUrl) { this.canonicalUrl = canonicalUrl; }
     public int getVersionNumber() { return versionNumber; }
@@ -119,6 +120,8 @@ public class WebsiteSnapshot {
     public void setDynamicFindings(String dynamicFindings) { this.dynamicFindings = dynamicFindings; }
     public String getDynamicAnalysisStatus() { return dynamicAnalysisStatus; }
     public void setDynamicAnalysisStatus(String dynamicAnalysisStatus) { this.dynamicAnalysisStatus = dynamicAnalysisStatus; }
+    public String getScreenshotPath() { return screenshotPath; }
+    public void setScreenshotPath(String screenshotPath) { this.screenshotPath = screenshotPath; }
     public int getRiskScore() { return riskScore; }
     public void setRiskScore(int riskScore) { this.riskScore = riskScore; }
     public String getRiskCategory() { return riskCategory; }

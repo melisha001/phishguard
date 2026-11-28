@@ -1,8 +1,8 @@
 package com.phishguard.entity;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import java.time.Instant;
+import java.util.UUID;
 
 @Entity
 @Table(name = "scans")
@@ -12,10 +12,8 @@ public class Scan {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @JsonIgnore
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id")
-    private User user;
+    @Column(name = "public_id", nullable = false, unique = true, length = 36)
+    private String publicId = UUID.randomUUID().toString();
 
     @Column(name = "scan_type", nullable = false, length = 20)
     private String scanType;
@@ -23,8 +21,11 @@ public class Scan {
     @Column(name = "target_input", nullable = false, columnDefinition = "TEXT")
     private String targetInput;
 
-    @Column(name = "risk_score", nullable = false)
-    private int riskScore;
+    @Column(name = "url_hash", length = 64)
+    private String urlHash;
+
+    @Column(name = "risk_score")
+    private Integer riskScore;
 
     @Column(name = "risk_category", nullable = false, length = 30)
     private String riskCategory;
@@ -37,8 +38,7 @@ public class Scan {
 
     public Scan() {}
 
-    public Scan(User user, String scanType, String targetInput, int riskScore, String riskCategory) {
-        this.user = user;
+    public Scan(String scanType, String targetInput, Integer riskScore, String riskCategory) {
         this.scanType = scanType;
         this.targetInput = targetInput;
         this.riskScore = riskScore;
@@ -48,14 +48,16 @@ public class Scan {
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
-    public User getUser() { return user; }
-    public void setUser(User user) { this.user = user; }
+    public String getPublicId() { return publicId; }
+    public void setPublicId(String publicId) { this.publicId = publicId; }
     public String getScanType() { return scanType; }
     public void setScanType(String scanType) { this.scanType = scanType; }
     public String getTargetInput() { return targetInput; }
     public void setTargetInput(String targetInput) { this.targetInput = targetInput; }
-    public int getRiskScore() { return riskScore; }
-    public void setRiskScore(int riskScore) { this.riskScore = riskScore; }
+    public String getUrlHash() { return urlHash; }
+    public void setUrlHash(String urlHash) { this.urlHash = urlHash; }
+    public Integer getRiskScore() { return riskScore; }
+    public void setRiskScore(Integer riskScore) { this.riskScore = riskScore; }
     public String getRiskCategory() { return riskCategory; }
     public void setRiskCategory(String riskCategory) { this.riskCategory = riskCategory; }
     public String getStatus() { return status; }

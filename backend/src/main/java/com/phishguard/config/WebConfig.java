@@ -22,9 +22,9 @@ public class WebConfig implements WebMvcConfigurer {
         registry.addMapping("/**")
                 .allowedOrigins(origins)
                 .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
-                .allowedHeaders("*")
-                .exposedHeaders("Authorization", "Content-Disposition")
-                .allowCredentials(true)
+                .allowedHeaders("Content-Type", "Accept", "X-Requested-With")
+                .exposedHeaders("Content-Disposition")
+                .allowCredentials(false)
                 .maxAge(3600);
     }
 }
