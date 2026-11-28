@@ -69,4 +69,50 @@ public final class SsrfGuard {
         }
         return false;
     }
+
+    /**
+     * In demo mode ONLY, allows loopback requests whose scheme, host, port, and normalized path
+     * match a configured fixture prefix (e.g. http://localhost:8080/demo/).
+     */
+    public static boolean isAllowedDemoFixture(URI uri, boolean demoEnabled, java.util.List<String> allowedPrefixes) {
+        if (!demoEnabled || uri == null || allowedPrefixes == null || allowedPrefixes.isEmpty()) {
+            return false;
+        }
+        if (!isAllowedHttpUri(uri)) {
+            return false;
+        }
+        String rawPath = uri.getRawPath();
+        if (rawPath == null || rawPath.contains("..") || rawPath.contains("\\")) {
+            return false;
+        }
+        URI normalized = uri.normalize();
+        String normPath = normalized.getPath();
+        String host = normalized.getHost();
+        if (host == null || normPath == null) {
+            return false;
+        }
+        int port = normalized.getPort() > 0 ? normalized.getPort() : ("https".equalsIgnoreCase(normalized.getScheme()) ? 443 : 80);
+
+        for (String prefix : allowedPrefixes) {
+            if (prefix == null || prefix.isBlank()) {
+                continue;
+            }
+            try {
+                URI pUri = URI.create(prefix.trim());
+                if (!isAllowedHttpUri(pUri) || pUri.getHost() == null || pUri.getPath() == null) {
+                    continue;
+                }
+                int pPort = pUri.getPort() > 0 ? pUri.getPort() : ("https".equalsIgnoreCase(pUri.getScheme()) ? 443 : 80);
+                if (pUri.getScheme().equalsIgnoreCase(normalized.getScheme())
+                        && pUri.getHost().equalsIgnoreCase(host)
+                        && pPort == port
+                        && normPath.startsWith(pUri.getPath())) {
+                    return true;
+                }
+            } catch (Exception ignored) {
+                // Skip malformed prefix
+            }
+        }
+        return false;
+    }
 }

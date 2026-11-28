@@ -37,6 +37,19 @@ export default function WebsiteAnalyzerPage() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+      {result?.demoMode && (
+        <div style={{
+          padding: '10px 14px',
+          borderRadius: '8px',
+          background: 'rgba(245, 158, 11, 0.16)',
+          border: '1px solid rgba(245, 158, 11, 0.5)',
+          color: '#fbbf24',
+          fontSize: '13px',
+          fontWeight: '700'
+        }}>
+          DEMO MODE ACTIVE — Local fixture allowlist (/demo/**) enabled for demonstration; external SSRF targets remain blocked.
+        </div>
+      )}
       <div>
         <h2 style={{ fontSize: '22px', fontWeight: '800', display: 'flex', alignItems: 'center', gap: '10px' }}>
           <Activity size={22} color="var(--accent-cyan)" /> Hybrid Static & Dynamic Website Analyzer
@@ -220,7 +233,13 @@ export default function WebsiteAnalyzerPage() {
                 </div>
                 {result.scoreBreakdown && (
                   <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                    INFO: {result.scoreBreakdown.infoPoints ?? 0} | WEAK: {result.scoreBreakdown.weakPoints ?? 0} | STRONG: {result.scoreBreakdown.strongPoints ?? 0} | Total: <strong>{result.scoreBreakdown.totalScore ?? result.riskScore}/100</strong>
+                    INFO: {result.scoreBreakdown.infoPoints ?? 0} | WEAK: {result.scoreBreakdown.weakPoints ?? 0} | STRONG: {result.scoreBreakdown.strongPoints ?? 0} | Total:{' '}
+                    <strong>
+                      {result.scoreBreakdown.finalScore ?? result.scoreBreakdown.totalScore ?? result.riskScore}/100
+                      {result.scoreBreakdown.evidenceSum > (result.scoreBreakdown.finalScore ?? result.riskScore)
+                        ? ` (evidence sum ${result.scoreBreakdown.evidenceSum}, capped to ${result.scoreBreakdown.finalScore ?? result.riskScore})`
+                        : ''}
+                    </strong>
                   </div>
                 )}
               </div>
@@ -238,13 +257,9 @@ export default function WebsiteAnalyzerPage() {
                       </span>
                     </div>
                     <div style={{ color: 'var(--text-muted)', marginTop: '3px' }}>{ev.description}</div>
-                    {(ev.clickedElement || ev.declaredHref || ev.actualDestination) && (
-                      <div style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text-dim)', marginTop: '4px' }}>
-                        {ev.clickedElement ? `Element: ${ev.clickedElement} | ` : ''}
-                        {ev.declaredHref ? `Href: ${ev.declaredHref} -> ` : ''}
-                        {ev.actualDestination ? `Dest: ${ev.actualDestination}` : ''}
-                      </div>
-                    )}
+                    <div style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text-dim)', marginTop: '4px' }}>
+                      Element: {ev.clickedElement || 'none'} | Href: {ev.declaredHref || 'none'} -&gt; Dest: {ev.actualDestination || 'none'}
+                    </div>
                   </div>
                 ))}
               </div>

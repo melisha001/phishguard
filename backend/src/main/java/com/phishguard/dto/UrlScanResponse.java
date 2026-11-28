@@ -26,6 +26,7 @@ public class UrlScanResponse {
     private List<String> unavailableModules;
     private List<Map<String, Object>> evidenceItems;
     private Map<String, Object> scoreBreakdown;
+    private boolean demoMode;
     private Instant timestamp;
 
     public UrlScanResponse() {
@@ -90,6 +91,8 @@ public class UrlScanResponse {
     public void setEvidenceItems(List<Map<String, Object>> evidenceItems) { this.evidenceItems = evidenceItems; }
     public Map<String, Object> getScoreBreakdown() { return scoreBreakdown; }
     public void setScoreBreakdown(Map<String, Object> scoreBreakdown) { this.scoreBreakdown = scoreBreakdown; }
+    public boolean isDemoMode() { return demoMode; }
+    public void setDemoMode(boolean demoMode) { this.demoMode = demoMode; }
     public Instant getTimestamp() { return timestamp; }
     public void setTimestamp(Instant timestamp) { this.timestamp = timestamp; }
 }

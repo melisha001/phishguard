@@ -1,0 +1,8 @@
+# Demo Profile: OFF by default. Enable explicitly with -Dspring-boot.run.profiles=dev,demo
+# Allows SSRF guard to scan ONLY the app's own local fixtures under /demo/**.
+app:
+  demo:
+    enabled: true
+    allowed-fixtures:
+      - http://localhost:8080/demo/
+      - http://127.0.0.1:8080/demo/

@@ -21,6 +21,9 @@ public class HealthController {
     @Value("${spring.profiles.active:dev}")
     private String activeProfile;
 
+    @Value("${app.demo.enabled:false}")
+    private boolean demoEnabled;
+
     @GetMapping("/health")
     public ResponseEntity<SystemHealthResponse> getHealth() {
         Map<String, String> services = new LinkedHashMap<>();
@@ -30,6 +33,7 @@ public class HealthController {
         services.put("ocrEngine", "Tess4J Ready");
         services.put("imageProcessing", "OpenCV Ready");
         services.put("riskEngine", "Active");
+        services.put("demoMode", demoEnabled ? "ACTIVE" : "OFF");
 
         SystemHealthResponse response = new SystemHealthResponse(
                 "UP",
@@ -49,6 +53,7 @@ public class HealthController {
         status.put("status", "ONLINE");
         status.put("project", "PhishGuard AI");
         status.put("message", "Backend API services are online and ready for requests.");
+        status.put("demoMode", demoEnabled);
         status.put("timestamp", Instant.now().toString());
         return ResponseEntity.ok(status);
     }

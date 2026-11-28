@@ -57,6 +57,7 @@ mvn exec:java -e -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.args="inst
 ```
 **Manual Launch:**
 - **Backend:** `cd backend; mvn spring-boot:run "-Dspring-boot.run.profiles=dev"` (port `8080`)
+- **Backend (Demo Mode for local `/demo/**` fixtures):** `cd backend; mvn spring-boot:run "-Dspring-boot.run.profiles=dev,demo"`
 - **Frontend:** `cd frontend; npm install; npm run dev` (port `5173`)
 
 ---

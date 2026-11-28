@@ -304,16 +304,22 @@ public class RiskScoringEngineImpl implements RiskScoringEngine {
                 null, "STATIC", null, null, null, null, mlContribution));
         }
 
-        int totalScore = Math.min(100, cappedWeakSum + strongSum + mlContribution);
+        int evidenceSum = cappedWeakSum + strongSum + mlContribution;
+        int cap = 100;
+        int totalScore = Math.min(cap, evidenceSum);
 
         Map<String, Object> breakdown = new LinkedHashMap<>();
         breakdown.put("infoPoints", 0);
         breakdown.put("weakRawPoints", rawWeakSum);
+        breakdown.put("weakPoints", cappedWeakSum);
         breakdown.put("weakCappedPoints", cappedWeakSum);
         breakdown.put("weakCap", weakCap);
         breakdown.put("strongPoints", strongSum + mlContribution);
+        breakdown.put("evidenceSum", evidenceSum);
+        breakdown.put("cap", cap);
+        breakdown.put("finalScore", totalScore);
         breakdown.put("totalScore", totalScore);
-        breakdown.put("sumMatchesFinalScore", true);
+        breakdown.put("sumMatchesFinalScore", totalScore == evidenceSum);
 
         if (!sufficientData && totalScore <= 60) {
             recommendations.add("Analysis was incomplete (" + String.join(", ", missing) + "). Do not assume this site is safe without manual verification.");
@@ -339,6 +345,8 @@ public class RiskScoringEngineImpl implements RiskScoringEngine {
 
         if (!hasStrongMaliciousEvidence && totalScore > 60) {
             totalScore = 60;
+            breakdown.put("cap", 60);
+            breakdown.put("finalScore", totalScore);
             breakdown.put("totalScore", totalScore);
         }
 
@@ -346,7 +354,11 @@ public class RiskScoringEngineImpl implements RiskScoringEngine {
         String verdict;
         if (totalScore <= 20) {
             category = RiskCategory.LOW_RISK;
-            verdict = "NO THREATS OBSERVED";
+            if (extra.piracyHeuristicDetected() && hasUncommonTld && strongItems.isEmpty()) {
+                verdict = "LOW_RISK (limited analysis, heuristic flags present)";
+            } else {
+                verdict = "NO THREATS OBSERVED";
+            }
             recommendations.add("No threats observed in this scan. Dynamic analysis is limited and sandbox evasion is possible.");
         } else if (totalScore <= 40) {
             category = RiskCategory.MODERATE_RISK;

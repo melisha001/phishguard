@@ -120,10 +120,14 @@ public class PdfReportService {
                     addCell(sbTable, ev.getTrigger() != null ? ev.getTrigger() : "STATIC", bodyFont);
                     addCell(sbTable, (ev.getScoreContribution() > 0 ? "+" : "") + ev.getScoreContribution(), bodyFont);
                 }
+                int finalScore = scan.getRiskScore() != null ? scan.getRiskScore() : Math.min(100, sumPoints);
+                String totalDisplay = sumPoints > finalScore
+                    ? finalScore + " / 100 (evidence sum " + sumPoints + ", capped to " + finalScore + ")"
+                    : finalScore + " / 100 (evidence sum " + sumPoints + ")";
                 addCell(sbTable, "TOTAL RISK SCORE (Sum of Tiers, Weak Capped)", FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9, Color.BLACK));
                 addCell(sbTable, "-", bodyFont);
                 addCell(sbTable, "-", bodyFont);
-                addCell(sbTable, sumPoints + " / 100", FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9, Color.BLACK));
+                addCell(sbTable, totalDisplay, FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9, Color.BLACK));
                 document.add(sbTable);
                 document.add(Chunk.NEWLINE);
 

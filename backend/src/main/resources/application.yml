@@ -28,6 +28,9 @@ spring:
         format_sql: true
 
 app:
+  demo:
+    enabled: false
+    allowed-fixtures: []
   rate-limit:
     enabled: ${RATE_LIMIT_ENABLED:true}
     scans-per-minute: ${RATE_LIMIT_SCANS_PER_MINUTE:10}

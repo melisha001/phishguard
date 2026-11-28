@@ -90,7 +90,7 @@ public class PlaywrightBehaviorAnalyzer {
                 if (a) {
                   const href = a.getAttribute('href') || '';
                   if (isExternalProto(href)) {
-                    pushEv('EXTERNAL_PROTOCOL_HANDLER_TRIGGER', href, 'Anchor click triggered external protocol: ' + href);
+                    pushEv('OUTBOUND_LINK_CLICK', href, 'Declared anchor external link: ' + href);
                   }
                 }
               } catch (err) {}
@@ -248,6 +248,9 @@ public class PlaywrightBehaviorAnalyzer {
     @Value("${app.dynamic-analysis.block-private-ips:true}")
     private boolean blockPrivateIps = true;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.phishguard.config.DemoModeProperties demoModeProperties;
+
     @Value("${app.dynamic-analysis.screenshots-dir:data/screenshots}")
     private String screenshotsDir = "data/screenshots";
 
@@ -334,7 +337,10 @@ public class PlaywrightBehaviorAnalyzer {
             return unavailable("Malformed URL cannot be opened in isolated browser.", targetUrl, warnings);
         }
 
-        if (!SsrfGuard.isAllowedHttpUri(initialUri) || (blockPrivateIps && SsrfGuard.isRestrictedHostOrIp(initialUri.getHost()))) {
+        boolean initialDemoAllowed = demoModeProperties != null && SsrfGuard.isAllowedDemoFixture(
+            initialUri, demoModeProperties.isEnabled(), demoModeProperties.getAllowedFixtures());
+        if (!SsrfGuard.isAllowedHttpUri(initialUri) || (blockPrivateIps && SsrfGuard.isRestrictedHostOrIp(initialUri.getHost())
+                && !initialDemoAllowed)) {
             warnings.add("SSRF blocked: Dynamic browser refused navigation to restricted or non-HTTP target.");
             return unavailable("Blocked by SSRF protection before browser launch.", targetUrl, warnings);
         }
@@ -574,7 +580,9 @@ public class PlaywrightBehaviorAnalyzer {
                         return;
                     }
                     String reqHost = reqUri.getHost();
-                    if (blockPrivateIps && SsrfGuard.isRestrictedHostOrIp(reqHost)) {
+                    boolean reqDemoAllowed = demoModeProperties != null && SsrfGuard.isAllowedDemoFixture(
+                        reqUri, demoModeProperties.isEnabled(), demoModeProperties.getAllowedFixtures());
+                    if (blockPrivateIps && SsrfGuard.isRestrictedHostOrIp(reqHost) && !reqDemoAllowed) {
                         warnings.add("Dynamic sandbox blocked internal request to: " + reqHost);
                         if (req.isNavigationRequest()) {
                             ssrfBlocked.set(true);

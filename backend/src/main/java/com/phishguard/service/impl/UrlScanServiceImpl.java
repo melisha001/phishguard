@@ -6,6 +6,7 @@ import com.phishguard.analyzer.SslAndDomainAnalyzer;
 import com.phishguard.analyzer.TyposquattingDetector;
 import com.phishguard.analyzer.UrlLexicalAnalyzer;
 import com.phishguard.comparison.WebsiteComparisonService;
+import com.phishguard.config.DemoModeProperties;
 import com.phishguard.dto.UrlScanRequest;
 import com.phishguard.dto.UrlScanResponse;
 import com.phishguard.entity.DetectedIndicator;
@@ -25,6 +26,7 @@ import com.phishguard.repository.ScanResultRepository;
 import com.phishguard.repository.WebsiteSnapshotRepository;
 import com.phishguard.service.RiskScoringEngine;
 import com.phishguard.service.UrlScanService;
+import com.phishguard.util.SsrfGuard;
 import com.phishguard.util.UrlNormalizer;
 import java.net.URI;
 import java.util.ArrayList;
@@ -34,11 +36,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class UrlScanServiceImpl implements UrlScanService {
+
+    @Autowired(required = false)
+    private DemoModeProperties demoModeProperties;
 
     private final UrlLexicalAnalyzer lexicalAnalyzer;
     private final TyposquattingDetector typosquattingDetector;
@@ -303,7 +309,18 @@ public class UrlScanServiceImpl implements UrlScanService {
         boolean piracyHeuristicDetected = webContent.warnings().stream().anyMatch(w -> w.startsWith("Content category: piracy"))
             || (dynamicResult != null && hasPiracyTitle(dynamicResult.dynamicTitle()));
 
-        boolean ssrfBlocked = webContent.ssrfBlocked() || domainNet.isPrivateOrLocalIp();
+        boolean demoEnabled = demoModeProperties != null && demoModeProperties.isEnabled();
+        boolean allowedDemo = false;
+        try {
+            if (demoModeProperties != null) {
+                allowedDemo = SsrfGuard.isAllowedDemoFixture(
+                    URI.create(url.contains("://") ? url : "https://" + url),
+                    demoEnabled,
+                    demoModeProperties.getAllowedFixtures()
+                );
+            }
+        } catch (Exception ignored) {}
+        boolean ssrfBlocked = webContent.ssrfBlocked() || (domainNet.isPrivateOrLocalIp() && !allowedDemo);
 
         RiskScoringEngine.RiskScoreResult riskResult;
         if (ssrfBlocked) {
@@ -353,7 +370,7 @@ public class UrlScanServiceImpl implements UrlScanService {
                 mlPhishingConfidence,
                 anyTyposquat,
                 sslRes.sslValid(),
-                lexical.hasIpAddress() || domainNet.isPrivateOrLocalIp(),
+                lexical.hasIpAddress() || (domainNet.isPrivateOrLocalIp() && !allowedDemo),
                 hasExternalPwdForm,
                 combinedWarnings,
                 sufficientData,
@@ -411,8 +428,12 @@ public class UrlScanServiceImpl implements UrlScanService {
                 indicatorText
             ));
         }
-        if (riskResult.evidenceItems() != null) {
-            for (RiskScoringEngine.EvidenceRecord ev : riskResult.evidenceItems()) {
+        List<RiskScoringEngine.EvidenceRecord> enrichedEvidence = enrichEvidenceWithDynamicDetails(
+            riskResult.evidenceItems(),
+            dynamicResult != null ? dynamicResult.evidenceEvents() : List.of()
+        );
+        if (!enrichedEvidence.isEmpty()) {
+            for (RiskScoringEngine.EvidenceRecord ev : enrichedEvidence) {
                 scanEvidenceRepository.save(new ScanEvidence(
                     savedScan,
                     ev.category(),
@@ -596,8 +617,9 @@ public class UrlScanServiceImpl implements UrlScanService {
         response.setUnavailableModules(riskResult.unavailableModules());
         response.setWebsiteSnapshotId(savedSnapshot.getId());
         response.setMutationSummary(mutationPayload);
-        response.setEvidenceItems(toEvidenceMaps(riskResult.evidenceItems()));
+        response.setEvidenceItems(toEvidenceMaps(enrichedEvidence));
         response.setScoreBreakdown(riskResult.scoreBreakdown());
+        response.setDemoMode(demoEnabled);
         if (dynamicResult != null) {
             Map<String, Object> dynamicPayload = new LinkedHashMap<>();
             dynamicPayload.put("status", dynamicResult.status().name());
@@ -723,13 +745,106 @@ public class UrlScanServiceImpl implements UrlScanService {
             row.put("trigger", ev.trigger());
             items.add(row);
         }
+        int evidenceSum = infoPts + weakPts + strongPts;
+        int finalScore = scan.getRiskScore() != null ? scan.getRiskScore() : Math.min(100, evidenceSum);
+        int cap = (evidenceSum > 60 && finalScore == 60) ? 60 : 100;
         breakdown.put("infoPoints", infoPts);
         breakdown.put("weakPoints", weakPts);
         breakdown.put("strongPoints", strongPts);
-        breakdown.put("totalScore", infoPts + weakPts + strongPts);
+        breakdown.put("evidenceSum", evidenceSum);
+        breakdown.put("cap", cap);
+        breakdown.put("finalScore", finalScore);
+        breakdown.put("totalScore", finalScore);
         breakdown.put("items", items);
         response.setScoreBreakdown(breakdown);
+        response.setDemoMode(demoModeProperties != null && demoModeProperties.isEnabled());
         return response;
+    }
+
+    private List<RiskScoringEngine.EvidenceRecord> enrichEvidenceWithDynamicDetails(
+        List<RiskScoringEngine.EvidenceRecord> items,
+        List<PlaywrightBehaviorAnalyzer.DynamicEvidence> dynEvents
+    ) {
+        if (items == null || items.isEmpty()) return List.of();
+        List<RiskScoringEngine.EvidenceRecord> out = new ArrayList<>();
+        for (RiskScoringEngine.EvidenceRecord ev : items) {
+            PlaywrightBehaviorAnalyzer.DynamicEvidence match = findMatchingDynamicEvent(ev.category(), dynEvents);
+            Long ts = ev.timestampMs() != null ? ev.timestampMs() : (match != null ? match.timestampMs() : null);
+            String clickedEl = normalizeOrNone(ev.clickedElement());
+            String declaredHref = normalizeOrNone(ev.declaredHref());
+            String actualDest = normalizeOrNone(ev.actualDestination());
+            String scriptSrc = normalizeOrNone(ev.scriptSource());
+
+            if (match != null) {
+                String details = match.details() != null ? match.details() : "";
+                if ("none".equals(clickedEl)) {
+                    clickedEl = extractTagSnippet(details);
+                }
+                if ("none".equals(declaredHref)) {
+                    declaredHref = extractDeclaredHref(details);
+                }
+                if ("none".equals(actualDest) && match.toUrl() != null && !match.toUrl().isBlank()) {
+                    actualDest = match.toUrl();
+                }
+                if ("none".equals(scriptSrc) && match.scriptUrl() != null && !match.scriptUrl().isBlank()) {
+                    scriptSrc = match.scriptUrl();
+                }
+            }
+
+            out.add(new RiskScoringEngine.EvidenceRecord(
+                ev.category(), ev.tier(), ev.description(), ev.severity(),
+                ts, ev.trigger(), clickedEl, declaredHref, actualDest, scriptSrc, ev.scoreContribution()
+            ));
+        }
+        return out;
+    }
+
+    private PlaywrightBehaviorAnalyzer.DynamicEvidence findMatchingDynamicEvent(
+        String category,
+        List<PlaywrightBehaviorAnalyzer.DynamicEvidence> dynEvents
+    ) {
+        if (dynEvents == null || dynEvents.isEmpty() || category == null) return null;
+        for (PlaywrightBehaviorAnalyzer.DynamicEvidence de : dynEvents) {
+            String t = de.type();
+            if (t == null) continue;
+            if (category.equals(t)) return de;
+            if ("UNEXPECTED_REDIRECT_OR_POPUP".equals(category)
+                    && ("POPUP".equals(t) || "UNEXPECTED_POPUP".equals(t) || "UNEXPECTED_REDIRECT".equals(t) || "JS_NAVIGATION".equals(t))) {
+                return de;
+            }
+            if ("POPUP".equals(category) && ("POPUP".equals(t) || "UNEXPECTED_POPUP".equals(t))) {
+                return de;
+            }
+        }
+        return null;
+    }
+
+    private String normalizeOrNone(String val) {
+        if (val == null || val.isBlank() || "-".equals(val.trim())) {
+            return "none";
+        }
+        return val.trim();
+    }
+
+    private String extractTagSnippet(String details) {
+        int lt = details.indexOf('<');
+        int gt = details.indexOf('>', lt);
+        if (lt >= 0 && gt > lt) {
+            return details.substring(lt, gt + 1);
+        }
+        return "none";
+    }
+
+    private String extractDeclaredHref(String details) {
+        int idx = details.indexOf("declared href=");
+        if (idx >= 0) {
+            String rest = details.substring(idx + "declared href=".length());
+            int end = rest.indexOf(')');
+            if (end < 0) end = rest.indexOf(' ');
+            String href = (end > 0 ? rest.substring(0, end) : rest).trim();
+            return href.isEmpty() ? "none" : href;
+        }
+        return "none";
     }
 
     private List<Map<String, Object>> toEvidenceMaps(List<RiskScoringEngine.EvidenceRecord> records) {
