@@ -42,7 +42,7 @@ class CrossSourceCorrelationServiceTest {
             @Override
             public WebContentResult analyzeSafe(String initialUrl) {
                 return new WebContentResult(
-                    webTitle, redirectCount, webFinalUrl, !externalForms.isEmpty(), externalForms.size(), 1,
+                    webTitle, redirectCount, webFinalUrl, !externalForms.isEmpty(), externalForms.size(), externalForms.isEmpty() ? 0 : 1,
                     !externalForms.isEmpty(), externalForms, List.of(), List.of(), "h1", "h2", false,
                     webWarnings, 200, false, true, null
                 );
@@ -54,7 +54,7 @@ class CrossSourceCorrelationServiceTest {
                 String host = java.net.URI.create(webFinalUrl).getHost();
                 return new DynamicBehaviorResult(
                     DynamicStatus.COMPLETED, "Completed", webFinalUrl, host, webTitle,
-                    1, 1, externalForms, List.of(), false, 10, List.of(webFinalUrl),
+                    externalForms.isEmpty() ? 0 : 1, externalForms.isEmpty() ? 0 : 1, externalForms, List.of(), false, 10, List.of(webFinalUrl),
                     redirectCount, 0, List.of(), false, popupCount, 0, 0, false, false, 0, null, List.of()
                 );
             }
@@ -158,5 +158,24 @@ class CrossSourceCorrelationServiceTest {
         var emailOnlyRes = emailOnlyService.correlate(emailOnly, null, null, null, null);
         assertFalse(emailOnlyRes.coordinatedAttack());
         assertNotEquals("COORDINATED_ATTACK", emailOnlyRes.verdict());
+
+        // 4. News article mentioning SBI with no login form and no email brand claim -> LOW_RISK
+        var newsService = createService("Financial Daily - SBI Quarterly Results", "https://news-portal.example/sbi-q4", List.of(), List.of(), 0, 0);
+        var newsRes = newsService.correlate(null, null, null, null, "https://news-portal.example/sbi-q4");
+        assertFalse(newsRes.coordinatedAttack());
+        assertEquals("LOW_RISK", newsRes.verdict());
+        assertFalse(newsRes.evidenceItems().stream().anyMatch(e -> e.category().contains("BRAND")));
+
+        // 5. Netflix case: email claims Netflix, QR leads to site with NO Netflix branding on different domain
+        var netflixService = createService("Example Safe Portal", "https://unrelated-site.example/welcome", List.of(), List.of(), 0, 0);
+        String netflixEml = "From: <billing@mailer-promo.example>\nSubject: Netflix Membership Update\nScan QR to review.";
+        byte[] netflixQr = generateQrPng("https://unrelated-site.example/welcome");
+        var netflixRes = netflixService.correlate(netflixEml, null, netflixQr, "netflix-qr.png", null);
+        assertFalse(netflixRes.coordinatedAttack());
+        assertEquals("EMAIL_SITE_BRAND_MISMATCH", netflixRes.verdict());
+        assertTrue(netflixRes.finalScore() <= 45);
+        assertTrue(netflixRes.evidenceItems().stream().anyMatch(e ->
+            "EMAIL_SITE_BRAND_MISMATCH".equals(e.category())
+            && e.description().contains("absent on the destination")));
     }
 }

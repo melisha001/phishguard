@@ -76,4 +76,19 @@ public class DemoFixtureController {
             </html>
             """;
     }
+
+    @GetMapping(value = "/news-sbi", produces = MediaType.TEXT_HTML_VALUE)
+    public String newsSbi() {
+        return """
+            <!DOCTYPE html>
+            <html lang="en">
+            <head><meta charset="UTF-8"><title>Financial Daily - SBI Quarterly Results</title></head>
+            <body style="margin:0;padding:24px;font-family:sans-serif;">
+              <h1>Financial Daily News</h1>
+              <p>State Bank of India (SBI) reported steady quarterly deposit growth in its latest financial filing.</p>
+              <p>Analysts noted stable net interest margins across public-sector banks.</p>
+            </body>
+            </html>
+            """;
+    }
 }

@@ -28,6 +28,8 @@ spring:
         format_sql: true
 
 app:
+  ocr:
+    tessdata-path: ${TESSDATA_PREFIX:data/tessdata}
   demo:
     enabled: false
     allowed-fixtures: []

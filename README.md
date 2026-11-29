@@ -58,6 +58,7 @@ mvn exec:java -e -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.args="inst
 **Manual Launch:**
 - **Backend:** `cd backend; mvn spring-boot:run "-Dspring-boot.run.profiles=dev"` (port `8080`)
 - **Backend (Demo Mode for local `/demo/**` fixtures):** `cd backend; mvn spring-boot:run "-Dspring-boot.run.profiles=dev,demo"`
+- **OCR (`Tess4J`):** Place `eng.traineddata` in `backend/data/tessdata/eng.traineddata` (or set `TESSDATA_PREFIX` / `app.ocr.tessdata-path`). If missing, `/api/health` and correlation reports honestly mark OCR as `INCOMPLETE`.
 - **Frontend:** `cd frontend; npm install; npm run dev` (port `5173`)
 
 ---

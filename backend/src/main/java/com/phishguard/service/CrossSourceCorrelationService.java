@@ -1,5 +1,6 @@
 package com.phishguard.service;
 
+import com.phishguard.analyzer.BrandImageAndLogoAnalyzer;
 import com.phishguard.analyzer.PlaywrightBehaviorAnalyzer;
 import com.phishguard.analyzer.QrCodePhishingAnalyzer;
 import com.phishguard.analyzer.SafeWebContentAnalyzer;
@@ -50,6 +51,9 @@ public class CrossSourceCorrelationService {
 
     @Autowired(required = false)
     private DemoModeProperties demoModeProperties;
+
+    @Autowired(required = false)
+    private BrandImageAndLogoAnalyzer brandImageAnalyzer;
 
     private final Map<String, CrossSourceCorrelationResult> reportStore = new ConcurrentHashMap<>();
 
@@ -147,15 +151,23 @@ public class CrossSourceCorrelationService {
             if (emailBrand != null) {
                 Optional<BrandRegistryService.BrandEntry> bEntry = findBrandEntry(emailBrand);
                 if (bEntry.isPresent() && !brandRegistry.isOfficialDomainForBrand(destDomain, bEntry.get())) {
-                    evidence.add(new CorrelationEvidence(
-                        "EMAIL", "BRAND_CLAIM_DOMAIN_MISMATCH", "STRONG",
-                        emailBrand + " -> " + destDomain,
-                        "Email claims '" + emailBrand + "' but links to non-official domain '" + destDomain + "'",
-                        30
-                    ));
-                    sourcesFlaggingMismatch.add("EMAIL");
-                    if (qr.decoded() && qr.isUrl()) {
-                        sourcesFlaggingMismatch.add("QR");
+                    if (webBrand == null) {
+                        // Email claims a brand that is absent on the destination website (modest score, single source)
+                        evidence.add(new CorrelationEvidence(
+                            "CROSS_SOURCE", "EMAIL_SITE_BRAND_MISMATCH", "WEAK",
+                            emailBrand + " -> " + destDomain,
+                            "Brand claimed by email ('" + emailBrand + "') is absent on the destination ('" + destDomain + "')",
+                            25
+                        ));
+                        sourcesFlaggingMismatch.add("EMAIL");
+                    } else {
+                        evidence.add(new CorrelationEvidence(
+                            "EMAIL", "BRAND_CLAIM_DOMAIN_MISMATCH", "STRONG",
+                            emailBrand + " -> " + destDomain,
+                            "Email claims '" + emailBrand + "' but links to non-official domain '" + destDomain + "'",
+                            30
+                        ));
+                        sourcesFlaggingMismatch.add("EMAIL");
                     }
                 }
             }
@@ -176,13 +188,12 @@ public class CrossSourceCorrelationService {
             Optional<BrandRegistryService.BrandEntry> bEntry = findBrandEntry(emailBrand);
             if (bEntry.isPresent() && qrHost != null && !brandRegistry.isOfficialDomainForBrand(qrHost, bEntry.get())) {
                 evidence.add(new CorrelationEvidence(
-                    "QR", "BRAND_CLAIM_DOMAIN_MISMATCH", "STRONG",
+                    "EMAIL", "BRAND_CLAIM_DOMAIN_MISMATCH", "STRONG",
                     emailBrand + " -> " + qrHost,
                     "Email claims '" + emailBrand + "' while QR payload points to non-official host '" + qrHost + "'",
                     30
                 ));
                 sourcesFlaggingMismatch.add("EMAIL");
-                sourcesFlaggingMismatch.add("QR");
             }
         }
 
@@ -219,6 +230,7 @@ public class CrossSourceCorrelationService {
                     "QR destination triggered dynamic redirect/popup chain (" + website.redirectCount() + " redirects, " + website.popupCount() + " popups)",
                     20
                 ));
+                sourcesFlaggingMismatch.add("QR");
             }
         }
 
@@ -264,6 +276,7 @@ public class CrossSourceCorrelationService {
 
         // Verdict rule: COORDINATED_ATTACK ONLY when >= 2 independent sources agree on brand/domain mismatch
         boolean coordinated = sourcesFlaggingMismatch.size() >= 2;
+        boolean hasEmailSiteMismatch = evidence.stream().anyMatch(e -> "EMAIL_SITE_BRAND_MISMATCH".equals(e.category()));
         String verdict;
         String reason;
         if (website.present() && website.ssrfBlocked() && evidence.isEmpty()) {
@@ -273,6 +286,9 @@ public class CrossSourceCorrelationService {
             verdict = "COORDINATED_ATTACK";
             reason = "At least 2 independent sources (" + String.join(", ", sourcesFlaggingMismatch)
                 + ") agree on brand/domain mismatch" + (matchedBrand != null ? " targeting " + matchedBrand : "") + ".";
+        } else if (hasEmailSiteMismatch && finalScore <= 45) {
+            verdict = "EMAIL_SITE_BRAND_MISMATCH";
+            reason = "Brand claimed by email is absent on the destination; fewer than 2 independent sources confirmed a coordinated attack.";
         } else if (finalScore >= 40) {
             verdict = "MALICIOUS";
             reason = "High-risk individual indicators detected, but fewer than 2 independent sources confirmed a coordinated brand/domain mismatch.";
@@ -439,10 +455,17 @@ public class CrossSourceCorrelationService {
         String title = (dynRes != null && dynRes.dynamicTitle() != null && !dynRes.dynamicTitle().isBlank())
             ? dynRes.dynamicTitle() : webRes.pageTitle();
 
+        boolean hasCredentialOrLoginContext = webRes.hasPasswordFields()
+            || webRes.formCount() > 0
+            || !webRes.externalFormDestinations().isEmpty()
+            || !webRes.suspiciousContentKeywords().isEmpty()
+            || (dynRes != null && dynRes.dynamicPasswordFieldCount() > 0)
+            || hasLoginLureInTitle(title);
+
         String brandCorpus = (title != null ? title : "") + " " + String.join(" ", webRes.warnings());
-        String claimedBrand = brandRegistry.matchBrandInText(brandCorpus)
-            .map(m -> m.entry().brand())
-            .orElse(null);
+        String claimedBrand = hasCredentialOrLoginContext
+            ? brandRegistry.matchBrandInText(brandCorpus).map(m -> m.entry().brand()).orElse(null)
+            : null;
         String impliedBrand = brandRegistry.inferBrandFromDomain(finalDomain)
             .map(BrandRegistryService.BrandEntry::brand)
             .orElse(null);
@@ -475,10 +498,20 @@ public class CrossSourceCorrelationService {
             .findFirst();
     }
 
+    private boolean hasLoginLureInTitle(String title) {
+        if (title == null || title.isBlank()) return false;
+        String lower = title.toLowerCase(Locale.ROOT);
+        return lower.contains("login") || lower.contains("sign in") || lower.contains("net banking")
+            || lower.contains("verify") || lower.contains("kyc") || lower.contains("password");
+    }
+
     private String checkTess4jAvailability() {
+        if (brandImageAnalyzer != null) {
+            return brandImageAnalyzer.isOcrAvailable() ? "AVAILABLE" : "INCOMPLETE";
+        }
         try {
-            Path tessdata = Path.of("tessdata");
-            if (!Files.exists(tessdata)) {
+            Path tessdata = Path.of("data", "tessdata", "eng.traineddata");
+            if (!Files.exists(tessdata) && !Files.exists(Path.of("tessdata", "eng.traineddata"))) {
                 return "INCOMPLETE";
             }
             Class.forName("net.sourceforge.tess4j.Tesseract");

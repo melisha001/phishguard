@@ -1,18 +1,27 @@
 package com.phishguard.analyzer;
 
+import com.phishguard.service.BrandRegistryService;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
 import javax.imageio.ImageIO;
 import net.sourceforge.tess4j.Tesseract;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 @Component
 public class BrandImageAndLogoAnalyzer {
 
-    private static final List<String> PROTECTED_BRANDS = Arrays.asList(
-        "PayPal", "Microsoft", "Google", "Apple", "Netflix", "Amazon", "Chase", "Wells Fargo"
-    );
+    @Value("${app.ocr.tessdata-path:data/tessdata}")
+    private String tessdataPath = "data/tessdata";
+
+    @Autowired(required = false)
+    private BrandRegistryService brandRegistryService;
 
     public record BrandInspectionResult(
         String matchedBrand,
@@ -22,6 +31,28 @@ public class BrandImageAndLogoAnalyzer {
         List<String> detectedIndicators,
         List<String> recommendations
     ) {}
+
+    public String getTessdataPath() {
+        return tessdataPath;
+    }
+
+    public boolean isOcrAvailable() {
+        return resolveTessdataDir() != null;
+    }
+
+    private Path resolveTessdataDir() {
+        List<Path> candidates = List.of(
+            Path.of(tessdataPath),
+            Path.of("data", "tessdata"),
+            Path.of("tessdata")
+        );
+        for (Path dir : candidates) {
+            if (Files.exists(dir.resolve("eng.traineddata"))) {
+                return dir;
+            }
+        }
+        return null;
+    }
 
     public BrandInspectionResult inspectBrandImage(InputStream imageStream, String claimUrlOrHost) {
         List<String> indicators = new ArrayList<>();
@@ -39,35 +70,32 @@ public class BrandImageAndLogoAnalyzer {
                 return new BrandInspectionResult(null, 0.0, "", false, indicators, recommendations);
             }
 
-            // 1. OCR text extraction via Tesseract
-            try {
-                Tesseract tesseract = new Tesseract();
-                // Set language or let defaults apply
-                ocrText = tesseract.doOCR(image).trim();
-            } catch (Throwable ocrErr) {
-                // Graceful fallback if native Tesseract training binaries aren't installed on host
-                ocrText = "OCR Native Library unavailable on host system";
-            }
-
-            // 2. Identify brand keywords in OCR text or image context
-            String lowerOcr = ocrText.toLowerCase();
-            for (String brand : PROTECTED_BRANDS) {
-                if (lowerOcr.contains(brand.toLowerCase())) {
-                    matchedBrand = brand;
-                    confidence = 88.0;
-                    break;
+            Path tessDir = resolveTessdataDir();
+            if (tessDir == null) {
+                ocrText = "INCOMPLETE: eng.traineddata missing (configured path: " + tessdataPath + ")";
+                indicators.add("OCR status INCOMPLETE: Tesseract language data (eng.traineddata) not found");
+            } else {
+                try {
+                    BufferedImage preprocessed = preprocessForOcr(image);
+                    Tesseract tesseract = new Tesseract();
+                    tesseract.setDatapath(tessDir.toAbsolutePath().toString());
+                    tesseract.setLanguage("eng");
+                    ocrText = tesseract.doOCR(preprocessed).trim();
+                } catch (Throwable ocrErr) {
+                    ocrText = "INCOMPLETE: OCR native execution failed (" + ocrErr.getMessage() + ")";
+                    indicators.add("OCR status INCOMPLETE: " + ocrErr.getMessage());
                 }
             }
 
-            // 3. Brand & Domain mismatch detection
-            if (matchedBrand != null) {
+            BrandRegistryService registry = brandRegistryService != null ? brandRegistryService : new BrandRegistryService();
+            var match = registry.matchBrandInText(ocrText);
+            if (match.isPresent()) {
+                matchedBrand = match.get().entry().brand();
+                confidence = 88.0;
                 indicators.add("Visual or textual brand watermark detected: " + matchedBrand);
 
                 if (claimUrlOrHost != null && !claimUrlOrHost.trim().isEmpty()) {
-                    String cleanHost = claimUrlOrHost.toLowerCase().replaceAll("^www\\.", "");
-                    String expectedCore = matchedBrand.toLowerCase().replaceAll("\\s+", "");
-
-                    if (!cleanHost.contains(expectedCore)) {
+                    if (!registry.isOfficialDomainForBrand(claimUrlOrHost, match.get().entry())) {
                         impersonation = true;
                         indicators.add("BRAND MISMATCH: Brand '" + matchedBrand + "' logo used on unassociated host: " + claimUrlOrHost);
                         recommendations.add("Impersonation Alert: This site presents '" + matchedBrand + "' branding but is hosted on an unverified domain.");
@@ -75,7 +103,7 @@ public class BrandImageAndLogoAnalyzer {
                         recommendations.add("Brand matches destination host.");
                     }
                 }
-            } else {
+            } else if (!ocrText.startsWith("INCOMPLETE:")) {
                 recommendations.add("No high-profile brand logos recognized in uploaded imagery.");
             }
             recommendations.add("Note: Image/OCR similarity is an investigative indicator, not proof of fraud, and cannot detect every manipulated or AI-generated image.");
@@ -92,5 +120,17 @@ public class BrandImageAndLogoAnalyzer {
             indicators,
             recommendations
         );
+    }
+
+    private BufferedImage preprocessForOcr(BufferedImage src) {
+        int scale = (src.getWidth() < 400 || src.getHeight() < 120) ? 2 : 1;
+        int w = src.getWidth() * scale;
+        int h = src.getHeight() * scale;
+        BufferedImage gray = new BufferedImage(w, h, BufferedImage.TYPE_BYTE_GRAY);
+        Graphics2D g = gray.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        g.drawImage(src, 0, 0, w, h, null);
+        g.dispose();
+        return gray;
     }
 }

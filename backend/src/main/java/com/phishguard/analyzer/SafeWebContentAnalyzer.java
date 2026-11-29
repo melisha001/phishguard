@@ -290,17 +290,23 @@ public class SafeWebContentAnalyzer {
             }
         }
 
-        // Brand-domain mismatch check via configurable BrandRegistryService
+        // Brand-domain mismatch check via configurable BrandRegistryService (only when login/credential context is present)
         if (baseHost != null) {
-            BrandRegistryService registry = getRegistry();
-            Optional<BrandRegistryService.BrandMatch> titleMatch = registry.matchBrandInText(title);
-            Optional<BrandRegistryService.BrandMatch> bodyMatch = hasPasswordFields
-                ? registry.matchBrandInText(title + " " + bodyText)
-                : titleMatch;
-            Optional<BrandRegistryService.BrandMatch> match = titleMatch.isPresent() ? titleMatch : bodyMatch;
-            if (match.isPresent() && !registry.isOfficialDomainForBrand(baseHost, match.get().entry())) {
-                warnings.add("Brand mismatch: Page references '" + match.get().entry().brand()
-                    + "' on non-official domain '" + baseHost + "'");
+            String lowerTitle = title.toLowerCase(Locale.ROOT);
+            boolean hasLoginContext = hasPasswordFields || formCount > 0 || !suspiciousWords.isEmpty()
+                || lowerTitle.contains("login") || lowerTitle.contains("sign in")
+                || lowerTitle.contains("net banking") || lowerTitle.contains("verify") || lowerTitle.contains("kyc");
+            if (hasLoginContext) {
+                BrandRegistryService registry = getRegistry();
+                Optional<BrandRegistryService.BrandMatch> titleMatch = registry.matchBrandInText(title);
+                Optional<BrandRegistryService.BrandMatch> bodyMatch = hasPasswordFields
+                    ? registry.matchBrandInText(title + " " + bodyText)
+                    : titleMatch;
+                Optional<BrandRegistryService.BrandMatch> match = titleMatch.isPresent() ? titleMatch : bodyMatch;
+                if (match.isPresent() && !registry.isOfficialDomainForBrand(baseHost, match.get().entry())) {
+                    warnings.add("Brand mismatch: Page references '" + match.get().entry().brand()
+                        + "' on non-official domain '" + baseHost + "'");
+                }
             }
         }
 
