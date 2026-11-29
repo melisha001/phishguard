@@ -131,20 +131,30 @@ public class WebsiteComparisonServiceImpl implements WebsiteComparisonService {
             }
         }
 
-        // 6. Redirect destination & popup changes (CRITICAL)
+        // 6. Redirect destination & popup changes
         Set<String> prevRedirects = parseCsvSet(previous.getRedirectDestinations());
         Set<String> currRedirects = parseCsvSet(current.getRedirectDestinations());
+        Set<String> prevNormRedirects = new LinkedHashSet<>();
+        for (String pr : prevRedirects) {
+            prevNormRedirects.add(stripTrackingQueryParams(pr));
+        }
         for (String redir : currRedirects) {
-            if (!prevRedirects.contains(redir)) {
-                added.add("New redirect destination observed: " + redir);
-                suspiciousReasons.add("a new redirect destination (" + redir + ")");
-                severityRank = Math.max(severityRank, 4);
+            String normRedir = stripTrackingQueryParams(redir);
+            if (!prevRedirects.contains(redir) && !prevNormRedirects.contains(normRedir)) {
+                if (isSameBrandOrDomainRedirect(current.getCanonicalUrl(), redir)) {
+                    modified.add("Same-brand/same-domain navigation observed: " + redir);
+                    severityRank = Math.max(severityRank, 1);
+                } else {
+                    added.add("New cross-domain redirect destination observed: " + redir);
+                    suspiciousReasons.add("a new cross-domain redirect destination (" + redir + ")");
+                    severityRank = Math.max(severityRank, 4);
+                }
             }
         }
         if (current.getPopupCount() > previous.getPopupCount()) {
             added.add("New popup/new-tab behavior appeared (" + previous.getPopupCount() + " -> " + current.getPopupCount() + ")");
             suspiciousReasons.add("new popup behavior");
-            severityRank = Math.max(severityRank, 4);
+            severityRank = Math.max(severityRank, 3);
         }
 
         // 7. SSL validity changes
@@ -179,6 +189,9 @@ public class WebsiteComparisonServiceImpl implements WebsiteComparisonService {
         int prevScore = previous.getRiskScore();
         int currScore = current.getRiskScore();
         int delta = currScore - prevScore;
+        if (delta >= 30) {
+            severityRank = Math.max(severityRank, 4);
+        }
 
         String severity = switch (severityRank) {
             case 4 -> "CRITICAL";
@@ -190,27 +203,11 @@ public class WebsiteComparisonServiceImpl implements WebsiteComparisonService {
 
         boolean limited = !"COMPLETED".equalsIgnoreCase(current.getDynamicAnalysisStatus());
 
-        StringBuilder summary = new StringBuilder();
-        if (severityRank == 0) {
-            summary.append(limited ? "Comparison is limited (" : "No meaningful structural or behavioural changes detected compared with scan v")
-                   .append(limited ? current.getDynamicAnalysisStatus() + "); no static differences observed vs scan v" : "")
-                   .append(previous.getVersionNumber()).append(". Risk score remained ").append(currScore).append(".");
-        } else if (!suspiciousReasons.isEmpty()) {
-            summary.append("Compared with the previous scan (v").append(previous.getVersionNumber()).append("), ")
-                   .append(String.join(" and ", suspiciousReasons))
-                   .append(" detected. The website risk score changed from ")
-                   .append(prevScore).append(" to ").append(currScore)
-                   .append(" (").append(delta >= 0 ? "+" + delta : delta).append(").");
-        } else {
-            summary.append("Minor or benign content updates detected compared with scan v")
-                   .append(previous.getVersionNumber()).append(" (no new credential-harvesting patterns). Risk score: ")
-                   .append(prevScore).append(" -> ").append(currScore).append(".");
-        }
-
-        if (limited && severityRank > 0) {
-            summary.append(" Comparison is limited (dynamic analysis status: ")
-                   .append(current.getDynamicAnalysisStatus()).append(").");
-        }
+        String summaryText = buildChangeSummary(
+            severityRank, limited, previous.getVersionNumber(),
+            current.getDynamicAnalysisStatus(), suspiciousReasons,
+            prevScore, currScore, delta
+        );
 
         WebsiteChangeEvent event = new WebsiteChangeEvent();
         event.setCanonicalUrl(current.getCanonicalUrl());
@@ -229,8 +226,149 @@ public class WebsiteComparisonServiceImpl implements WebsiteComparisonService {
         event.setDomSimilarityPercent(domSim);
         event.setVisualSimilarityPercent(visualSim);
         event.setLimitedComparison(limited);
-        event.setChangeSummary(summary.toString());
+        event.setChangeSummary(summaryText);
         return event;
+    }
+
+    @Override
+    @Transactional
+    public WebsiteChangeEvent updateFinalScoreAndPersist(WebsiteChangeEvent event, int finalCurrentScore) {
+        if (event == null) return null;
+        int prevScore = event.getPreviousRiskScore();
+        int delta = finalCurrentScore - prevScore;
+        event.setCurrentRiskScore(finalCurrentScore);
+        event.setRiskScoreDelta(delta);
+        if (delta >= 30) {
+            event.setMutationSeverity("CRITICAL");
+        }
+        String summary = safeStr(event.getChangeSummary());
+        String deltaStr = delta >= 0 ? "+" + delta : String.valueOf(delta);
+        summary = summary.replaceAll(
+            "The website risk score changed from \\d+ to \\d+ \\([+-]?\\d+\\)\\.",
+            "The website risk score changed from " + prevScore + " to " + finalCurrentScore + " (" + deltaStr + ")."
+        );
+        summary = summary.replaceAll(
+            "Risk score: \\d+ -> \\d+\\.",
+            "Risk score: " + prevScore + " -> " + finalCurrentScore + "."
+        );
+        summary = summary.replaceAll(
+            "Risk score remained \\d+\\.",
+            "Risk score: " + prevScore + " -> " + finalCurrentScore + "."
+        );
+        event.setChangeSummary(summary);
+        return changeEventRepository.save(event);
+    }
+
+    private String buildChangeSummary(
+        int severityRank,
+        boolean limited,
+        int prevVersion,
+        String dynamicStatus,
+        List<String> suspiciousReasons,
+        int prevScore,
+        int currScore,
+        int delta
+    ) {
+        StringBuilder summary = new StringBuilder();
+        if (severityRank == 0) {
+            summary.append(limited ? "Comparison is limited (" : "No meaningful structural or behavioural changes detected compared with scan v")
+                   .append(limited ? dynamicStatus + "); no static differences observed vs scan v" : "")
+                   .append(prevVersion).append(". Risk score remained ").append(currScore).append(".");
+        } else if (!suspiciousReasons.isEmpty()) {
+            summary.append("Compared with the previous scan (v").append(prevVersion).append("), ")
+                   .append(String.join(" and ", suspiciousReasons))
+                   .append(" detected. The website risk score changed from ")
+                   .append(prevScore).append(" to ").append(currScore)
+                   .append(" (").append(delta >= 0 ? "+" + delta : delta).append(").");
+        } else {
+            summary.append("Minor or benign content updates detected compared with scan v")
+                   .append(prevVersion).append(" (no new credential-harvesting patterns). Risk score: ")
+                   .append(prevScore).append(" -> ").append(currScore).append(".");
+        }
+        if (limited && severityRank > 0) {
+            summary.append(" Comparison is limited (dynamic analysis status: ")
+                   .append(dynamicStatus).append(").");
+        }
+        return summary.toString();
+    }
+
+    private String stripTrackingQueryParams(String rawUrl) {
+        if (rawUrl == null || rawUrl.isBlank()) return "";
+        try {
+            java.net.URI u = java.net.URI.create(rawUrl.trim());
+            String query = u.getRawQuery();
+            if (query == null || query.isBlank()) {
+                return rawUrl.trim();
+            }
+            List<String> kept = new ArrayList<>();
+            for (String param : query.split("&")) {
+                String lower = param.toLowerCase(Locale.ROOT);
+                if (lower.startsWith("utm_") || lower.startsWith("fg=") || lower.startsWith("fbclid=")
+                        || lower.startsWith("gclid=") || lower.startsWith("ref=")) {
+                    continue;
+                }
+                kept.add(param);
+            }
+            String base = rawUrl.substring(0, rawUrl.indexOf('?'));
+            return kept.isEmpty() ? base : base + "?" + String.join("&", kept);
+        } catch (Exception e) {
+            return rawUrl.trim();
+        }
+    }
+
+    private boolean isSameBrandOrDomainRedirect(String canonicalUrl, String redirectTarget) {
+        try {
+            java.net.URI origin = java.net.URI.create(safeStr(canonicalUrl));
+            java.net.URI target = java.net.URI.create(safeStr(redirectTarget));
+            String originHost = origin.getHost();
+            String targetHost = target.getHost();
+            if (originHost == null || targetHost == null) return false;
+            originHost = originHost.toLowerCase(Locale.ROOT).replaceFirst("^www\\.", "");
+            targetHost = targetHost.toLowerCase(Locale.ROOT).replaceFirst("^www\\.", "");
+            if (originHost.equals(targetHost)) return true;
+            String originReg = extractRegistrableDomain(originHost);
+            String targetReg = extractRegistrableDomain(targetHost);
+            if (!originReg.isEmpty() && originReg.equals(targetReg)) return true;
+
+            String originStem = extractBrandStem(originReg);
+            String targetStem = extractBrandStem(targetReg);
+            String originTld = extractTld(originReg);
+            String targetTld = extractTld(targetReg);
+            Set<String> genericOrReservedTlds = Set.of(
+                "example", "test", "invalid", "localhost",
+                "com", "org", "net", "edu", "gov", "mil", "int",
+                "info", "biz", "io", "co", "ai", "dev", "app", "xyz", "site", "online", "top", "club"
+            );
+            boolean targetIsBrandTld = !genericOrReservedTlds.contains(targetTld) && originStem.equals(targetTld);
+            boolean originIsBrandTld = !genericOrReservedTlds.contains(originTld) && targetStem.equals(originTld);
+            if (originStem.length() >= 3 && (originStem.equals(targetStem) || targetIsBrandTld || originIsBrandTld)) {
+                return true;
+            }
+            return false;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private String extractRegistrableDomain(String host) {
+        String[] parts = host.split("\\.");
+        if (parts.length <= 2) return host;
+        String last = parts[parts.length - 1];
+        String secondLast = parts[parts.length - 2];
+        if (last.length() == 2 && Set.of("co", "com", "org", "net", "gov", "edu", "ac").contains(secondLast) && parts.length >= 3) {
+            return parts[parts.length - 3] + "." + secondLast + "." + last;
+        }
+        return secondLast + "." + last;
+    }
+
+    private String extractBrandStem(String regDomain) {
+        int idx = regDomain.indexOf('.');
+        return idx > 0 ? regDomain.substring(0, idx) : regDomain;
+    }
+
+    private String extractTld(String regDomain) {
+        int idx = regDomain.lastIndexOf('.');
+        return idx > 0 ? regDomain.substring(idx + 1) : "";
     }
 
     @Override

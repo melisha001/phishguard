@@ -586,6 +586,26 @@ public class UrlScanServiceImpl implements UrlScanService {
                 : ("SUSPICIOUS".equals(changeEvent.getMutationSeverity()) ? 15 : 0);
             String mutationTier = "CRITICAL".equals(changeEvent.getMutationSeverity()) ? "STRONG"
                 : ("SUSPICIOUS".equals(changeEvent.getMutationSeverity()) ? "WEAK" : "INFO");
+            int provisionalTotal = enrichedEvidence.stream().mapToInt(RiskScoringEngine.EvidenceRecord::scoreContribution).sum();
+            int finalScoreAfterMutation = mutationPts > 0 && savedScan.getRiskScore() != null
+                ? Math.min(100, provisionalTotal + mutationPts)
+                : savedSnapshot.getRiskScore();
+            if (mutationPts > 0 && savedScan.getRiskScore() != null) {
+                savedScan.setRiskScore(finalScoreAfterMutation);
+                if (finalScoreAfterMutation > 80) savedScan.setRiskCategory("CRITICAL_RISK");
+                else if (finalScoreAfterMutation > 60) savedScan.setRiskCategory("HIGH_RISK");
+                else if (finalScoreAfterMutation > 40) savedScan.setRiskCategory("MEDIUM_RISK");
+                else if (finalScoreAfterMutation > 20) savedScan.setRiskCategory("MODERATE_RISK");
+                scanRepository.save(savedScan);
+                savedSnapshot.setRiskScore(finalScoreAfterMutation);
+                savedSnapshot.setRiskCategory(savedScan.getRiskCategory());
+                snapshotRepository.save(savedSnapshot);
+                scanResult.setRuleScore(finalScoreAfterMutation);
+                if (finalScoreAfterMutation > 60) scanResult.setFinalVerdict("MALICIOUS");
+                else if (finalScoreAfterMutation > 20 && "NO THREATS OBSERVED".equals(scanResult.getFinalVerdict())) scanResult.setFinalVerdict("SUSPICIOUS");
+                scanResultRepository.save(scanResult);
+                changeEvent = comparisonService.updateFinalScoreAndPersist(changeEvent, finalScoreAfterMutation);
+            }
             RiskScoringEngine.EvidenceRecord mutEv = new RiskScoringEngine.EvidenceRecord(
                 "MUTATION",
                 mutationTier,
@@ -601,23 +621,6 @@ public class UrlScanServiceImpl implements UrlScanService {
                 null, mutEv.trigger(), mutEv.clickedElement(), mutEv.declaredHref(),
                 mutEv.actualDestination(), mutEv.scriptSource(), mutEv.scoreContribution()
             ));
-            if (mutationPts > 0 && savedScan.getRiskScore() != null) {
-                int evSum = enrichedEvidence.stream().mapToInt(RiskScoringEngine.EvidenceRecord::scoreContribution).sum();
-                int updatedScore = Math.min(100, evSum);
-                savedScan.setRiskScore(updatedScore);
-                if (updatedScore > 80) savedScan.setRiskCategory("CRITICAL_RISK");
-                else if (updatedScore > 60) savedScan.setRiskCategory("HIGH_RISK");
-                else if (updatedScore > 40) savedScan.setRiskCategory("MEDIUM_RISK");
-                else if (updatedScore > 20) savedScan.setRiskCategory("MODERATE_RISK");
-                scanRepository.save(savedScan);
-                savedSnapshot.setRiskScore(updatedScore);
-                savedSnapshot.setRiskCategory(savedScan.getRiskCategory());
-                snapshotRepository.save(savedSnapshot);
-                scanResult.setRuleScore(updatedScore);
-                if (updatedScore > 60) scanResult.setFinalVerdict("MALICIOUS");
-                else if (updatedScore > 20 && "NO THREATS OBSERVED".equals(scanResult.getFinalVerdict())) scanResult.setFinalVerdict("SUSPICIOUS");
-                scanResultRepository.save(scanResult);
-            }
 
             mutationPayload = new LinkedHashMap<>();
             mutationPayload.put("previousVersion", previousSnapshot.getVersionNumber());

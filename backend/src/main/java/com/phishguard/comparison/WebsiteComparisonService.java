@@ -19,4 +19,6 @@ public interface WebsiteComparisonService {
         List<String> previousIndicators,
         List<String> currentIndicators
     );
+
+    WebsiteChangeEvent updateFinalScoreAndPersist(WebsiteChangeEvent event, int finalCurrentScore);
 }

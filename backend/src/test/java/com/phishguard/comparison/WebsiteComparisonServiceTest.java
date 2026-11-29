@@ -146,4 +146,41 @@ class WebsiteComparisonServiceTest {
         assertEquals("SUSPICIOUS", visualEv.getMutationSeverity());
         assertEquals(50.0, visualEv.getVisualSimilarityPercent());
     }
+
+    @Test
+    void testSameBrandRedirectGoogleToAboutGoogleIsBenignAndSummaryUsesFinalScores() {
+        WebsiteSnapshot v3 = baseSnapshot(3L, 3, 0);
+        v3.setCanonicalUrl("https://www.google.com/");
+        v3.setPageTitle("Google");
+        v3.setRedirectDestinations("https://about.google/?fg=1&utm_source=google-IN&utm_medium=referral&utm_campaign=hp-header");
+
+        WebsiteSnapshot v4 = baseSnapshot(4L, 4, 0);
+        v4.setCanonicalUrl("https://www.google.com/");
+        v4.setPageTitle("Google");
+        v4.setRedirectDestinations("https://about.google/?fg=1&utm_source=google-US&utm_medium=referral&utm_campaign=hp-header");
+
+        // 1. utm_* param change only -> NONE (no new redirect)
+        WebsiteChangeEvent utmOnlyEv = comparisonService.compareSnapshots(v3, v4, List.of(), List.of());
+        assertEquals("NONE", utmOnlyEv.getMutationSeverity());
+
+        // 2. New same-brand redirect (google.com -> about.google) -> BENIGN, not CRITICAL
+        v3.setRedirectDestinations("");
+        WebsiteChangeEvent sameBrandEv = comparisonService.compareSnapshots(v3, v4, List.of(), List.of());
+        assertEquals("BENIGN", sameBrandEv.getMutationSeverity());
+        assertTrue(sameBrandEv.getModifiedElements().contains("Same-brand/same-domain navigation observed"));
+        assertFalse(sameBrandEv.getAddedElements().contains("cross-domain"));
+
+        // 3. Final score update reflects actual scores (0 -> 30, +30) in summary & delta
+        WebsiteSnapshot trap = baseSnapshot(5L, 5, 0);
+        trap.setCanonicalUrl("https://www.google.com/");
+        trap.setRedirectDestinations("https://evil-phish.example/login");
+        WebsiteChangeEvent crossEv = comparisonService.compareSnapshots(v3, trap, List.of(), List.of());
+        assertEquals("CRITICAL", crossEv.getMutationSeverity());
+        org.mockito.Mockito.when(changeEventRepository.save(org.mockito.ArgumentMatchers.any()))
+            .thenAnswer(inv -> inv.getArgument(0));
+        WebsiteChangeEvent updated = comparisonService.updateFinalScoreAndPersist(crossEv, 30);
+        assertEquals(30, updated.getCurrentRiskScore());
+        assertEquals(30, updated.getRiskScoreDelta());
+        assertTrue(updated.getChangeSummary().contains("changed from 0 to 30 (+30)"));
+    }
 }
