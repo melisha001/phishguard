@@ -61,6 +61,18 @@ public class RiskScoringEngineImpl implements RiskScoringEngine {
     @Value("${app.risk.weights.protocol-handler-trigger:25}")
     private int protocolHandlerTriggerWeight = 25;
 
+    @Value("${app.ml.fusion.enabled:true}")
+    private boolean mlFusionEnabled = true;
+
+    @Value("${app.ml.fusion.min-phishing-confidence:70}")
+    private int mlMinConfidence = 70;
+
+    @Value("${app.ml.fusion.weight-multiplier:0.25}")
+    private double mlWeightMultiplier = 0.25;
+
+    @Value("${app.ml.fusion.max-contribution:25}")
+    private int mlMaxContribution = 25;
+
     @Override
     public RiskScoreResult evaluateRisk(
         int lexicalScore,
@@ -297,16 +309,27 @@ public class RiskScoringEngineImpl implements RiskScoringEngine {
         allScored.addAll(infoItems);
 
         int mlContribution = 0;
-        if (mlConfidencePhishing != null && mlConfidencePhishing >= 70 && (!strongItems.isEmpty() || lexicalScore >= 30)) {
-            mlContribution = (int) Math.round(mlConfidencePhishing * 0.25);
+        if (mlFusionEnabled && mlConfidencePhishing != null && mlConfidencePhishing >= mlMinConfidence
+                && (!strongItems.isEmpty() || lexicalScore >= 30)) {
+            mlContribution = Math.min(mlMaxContribution, (int) Math.round(mlConfidencePhishing * mlWeightMultiplier));
             allScored.add(new EvidenceRecord("ML_LEXICAL_SIGNAL", "STRONG",
                 "Weka Random Forest lexical classifier flagged URL (" + mlConfidencePhishing + "% phishing prob.)", "MEDIUM",
-                null, "STATIC", null, null, null, null, mlContribution));
+                null, "STATIC", "none", "none", "none", "none", mlContribution));
         }
 
         int evidenceSum = cappedWeakSum + strongSum + mlContribution;
         int cap = 100;
         int totalScore = Math.min(cap, evidenceSum);
+
+        Map<String, Object> hybridFusion = new LinkedHashMap<>();
+        hybridFusion.put("enabled", mlFusionEnabled);
+        hybridFusion.put("mlPhishingConfidence", mlConfidencePhishing != null ? mlConfidencePhishing : 0);
+        hybridFusion.put("mlContribution", mlContribution);
+        hybridFusion.put("rulePoints", cappedWeakSum + strongSum);
+        hybridFusion.put("evidenceSum", evidenceSum);
+        hybridFusion.put("cap", cap);
+        hybridFusion.put("finalScore", totalScore);
+        hybridFusion.put("fusionRule", "Bounded ML lexical fusion (only when confidence >= " + mlMinConfidence + "% and corroborating strong/lexical signals exist)");
 
         Map<String, Object> breakdown = new LinkedHashMap<>();
         breakdown.put("infoPoints", 0);
@@ -320,6 +343,7 @@ public class RiskScoringEngineImpl implements RiskScoringEngine {
         breakdown.put("finalScore", totalScore);
         breakdown.put("totalScore", totalScore);
         breakdown.put("sumMatchesFinalScore", totalScore == evidenceSum);
+        breakdown.put("hybridFusion", hybridFusion);
 
         if (!sufficientData && totalScore <= 60) {
             recommendations.add("Analysis was incomplete (" + String.join(", ", missing) + "). Do not assume this site is safe without manual verification.");

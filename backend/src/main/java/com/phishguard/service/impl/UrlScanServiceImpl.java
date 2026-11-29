@@ -609,7 +609,10 @@ public class UrlScanServiceImpl implements UrlScanService {
                     "Weka ML evaluates URL syntax only; final risk reflects behavioral, redirect, or content verification signals.");
             } else if (mlSaysLegit) {
                 mlPayload.put("assessmentNote",
-                    "Lexical-only prototype model (n=30); not a guarantee of safety.");
+                    "Lexical-only ML model (Tranco/OpenPhish/PhishTank); not a guarantee of safety.");
+            } else {
+                mlPayload.put("assessmentNote",
+                    "Hybrid fusion: Weka ML lexical classifier flagged phishing signals alongside forensic rules.");
             }
         }
         WekaUrlClassifier.EvaluationSummary evalSummary = mlClassifier.getEvaluationSummary();

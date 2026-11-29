@@ -6,6 +6,8 @@ node_modules/
 frontend/dist/
 # runtime data
 backend/data/screenshots/
+backend/data/tessdata/
+backend/data/datasets/raw/
 backend/data/*.mv.db
 backend/data/*.trace.db
 *.log

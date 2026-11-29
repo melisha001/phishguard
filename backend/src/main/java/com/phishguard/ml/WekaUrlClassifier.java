@@ -24,10 +24,10 @@ public class WekaUrlClassifier {
 
     private static final String MODEL_NAME = "Random Forest (Weka 3.8.6)";
     private static final String DATASET_NAME = "url_phishing_dataset.arff";
-    private static final String DATASET_SOURCE = "PhishGuard AI Curated Development Dataset (Academic/MIT)";
+    private static final String DATASET_SOURCE = "Tranco Top-1M (Benign) + OpenPhish & PhishTank Feeds (Phishing), 2026-11-29";
     private static final String DATASET_LIMITATION_NOTE =
-        "Evaluated via 5-fold cross-validation on a 30-sample development dataset (15 legitimate, 15 phishing). " +
-        "Suitable for academic demonstration; production deployment requires retraining on large-scale threat feeds.";
+        "Evaluated via 5-fold cross-validation on a 1,000-sample balanced lexical dataset (500 benign from Tranco, 500 phishing from OpenPhish/PhishTank). " +
+        "Lexical features alone cannot detect compromised legitimate domains or dynamic cloaking; therefore ML is fused as a bounded signal alongside static, dynamic, and mutation rules.";
 
     private RandomForest model;
     private Instances datasetHeader;

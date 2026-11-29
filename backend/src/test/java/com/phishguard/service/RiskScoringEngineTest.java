@@ -127,5 +127,6 @@ class RiskScoringEngineTest {
         assertEquals(cappedSum, capped.scoreBreakdown().get("evidenceSum"));
         assertEquals(100, capped.scoreBreakdown().get("cap"));
         assertEquals(100, capped.scoreBreakdown().get("finalScore"));
+        assertNotNull(capped.scoreBreakdown().get("hybridFusion"));
     }
 }

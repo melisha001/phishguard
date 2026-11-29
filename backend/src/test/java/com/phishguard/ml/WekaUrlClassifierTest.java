@@ -23,8 +23,9 @@ class WekaUrlClassifierTest {
         assertTrue(summary.recall() > 70.0);
         assertTrue(summary.f1Score() > 70.0);
         assertEquals(2, summary.confusionMatrix().length);
-        assertEquals(30, summary.sampleCount());
-        assertTrue(summary.datasetLimitations().contains("development dataset"));
+        assertEquals(1000, summary.sampleCount());
+        assertTrue(summary.datasetSource().contains("Tranco"));
+        assertTrue(summary.datasetLimitations().contains("1,000-sample"));
 
         UrlLexicalAnalyzer lexicalAnalyzer = new UrlLexicalAnalyzer();
         UrlLexicalAnalyzer.LexicalAnalysisResult features = lexicalAnalyzer.analyze("http://192.168.1.1/paypal/verify.php");

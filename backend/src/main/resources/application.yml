@@ -45,6 +45,11 @@ app:
   ml:
     model-path: data/models/weka_rf_phishing.model
     dataset-path: data/datasets/url_phishing_dataset.arff
+    fusion:
+      enabled: true
+      min-phishing-confidence: 70
+      weight-multiplier: 0.25
+      max-contribution: 25
   reference-logos-dir: data/reference_logos
   risk:
     weights:
