@@ -274,11 +274,15 @@ public class PlaywrightBehaviorAnalyzer {
     }
 
     public DynamicBehaviorResult analyzeDynamic(String rawUrl) {
-        return analyzeDynamicInternal(rawUrl, true, null, false, null);
+        return analyzeDynamicInternal(rawUrl, true, null, false, null, true);
+    }
+
+    public DynamicBehaviorResult analyzeDynamic(String rawUrl, boolean captureScreenshot) {
+        return analyzeDynamicInternal(rawUrl, true, null, false, null, captureScreenshot);
     }
 
     public DynamicBehaviorResult analyzeDynamicDiagnostic(String rawUrl, boolean headless, String channel, List<String> diagnosticLogs) {
-        return analyzeDynamicInternal(rawUrl, headless, channel, true, diagnosticLogs);
+        return analyzeDynamicInternal(rawUrl, headless, channel, true, diagnosticLogs, true);
     }
 
     private DynamicBehaviorResult analyzeDynamicInternal(
@@ -286,7 +290,8 @@ public class PlaywrightBehaviorAnalyzer {
         boolean headless,
         String channel,
         boolean extendedDiagnostic,
-        List<String> diagnosticLogs
+        List<String> diagnosticLogs,
+        boolean captureScreenshot
     ) {
         List<String> warnings = Collections.synchronizedList(new ArrayList<>());
         if (!enabled) {
@@ -308,7 +313,7 @@ public class PlaywrightBehaviorAnalyzer {
         }
 
         try {
-            return runBrowserAnalysis(rawUrl, headless, channel, extendedDiagnostic, diagnosticLogs, warnings);
+            return runBrowserAnalysis(rawUrl, headless, channel, extendedDiagnostic, diagnosticLogs, warnings, captureScreenshot);
         } finally {
             if (acquired) {
                 scanConcurrencyLimiter.release();
@@ -322,7 +327,8 @@ public class PlaywrightBehaviorAnalyzer {
         String channel,
         boolean extendedDiagnostic,
         List<String> diagnosticLogs,
-        List<String> warnings
+        List<String> warnings,
+        boolean captureScreenshot
     ) {
 
         String targetUrl = rawUrl.trim();
@@ -384,7 +390,7 @@ public class PlaywrightBehaviorAnalyzer {
                     browser, targetUrl, initialHost, initialDomain, false,
                     scanStart, effectiveBudget, extendedDiagnostic, diagnosticLogs,
                     allEvidence, externalDomains, combinedRedirectChain,
-                    loopDetected, ssrfBlocked, popupCounter, downloadCounter, warnings, true
+                    loopDetected, ssrfBlocked, popupCounter, downloadCounter, warnings, captureScreenshot
                 );
                 if (desktopSummary != null && desktopSummary.screenshotPath() != null) {
                     screenshotPath = desktopSummary.screenshotPath();
@@ -396,7 +402,7 @@ public class PlaywrightBehaviorAnalyzer {
                         browser, targetUrl, initialHost, initialDomain, true,
                         scanStart, effectiveBudget, extendedDiagnostic, diagnosticLogs,
                         allEvidence, externalDomains, combinedRedirectChain,
-                        loopDetected, ssrfBlocked, popupCounter, downloadCounter, warnings, screenshotPath == null
+                        loopDetected, ssrfBlocked, popupCounter, downloadCounter, warnings, captureScreenshot && screenshotPath == null
                     );
                     if (screenshotPath == null && mobileSummary != null && mobileSummary.screenshotPath() != null) {
                         screenshotPath = mobileSummary.screenshotPath();

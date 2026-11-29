@@ -11,6 +11,7 @@ import QrScannerPage from './pages/QrScannerPage';
 import EmailScannerPage from './pages/EmailScannerPage';
 import ImageScannerPage from './pages/ImageScannerPage';
 import CoordinatedAttackPage from './pages/CoordinatedAttackPage';
+import DemoScenariosPage from './pages/DemoScenariosPage';
 import ScanHistoryPage from './pages/ScanHistoryPage';
 import DetailedScanReportPage from './pages/DetailedScanReportPage';
 import NotFoundPage from './pages/NotFoundPage';
@@ -32,6 +33,7 @@ export default function App() {
           <Route path="/scanner/email" element={<EmailScannerPage />} />
           <Route path="/scanner/image" element={<ImageScannerPage />} />
           <Route path="/correlate" element={<CoordinatedAttackPage />} />
+          <Route path="/demo" element={<DemoScenariosPage />} />
           <Route path="/dashboard" element={<UserDashboardPage />} />
           <Route path="/websites/compare" element={<WebsiteComparisonPage />} />
           <Route path="/history" element={<ScanHistoryPage />} />

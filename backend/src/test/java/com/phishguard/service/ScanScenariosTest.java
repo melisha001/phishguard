@@ -341,4 +341,33 @@ class ScanScenariosTest {
         assertTrue(((Number) res.getWebContentResult().get("crossDomainRedirectCount")).intValue() >= 1);
         assertNotNull(res.getMachineLearningResult().get("assessmentNote"));
     }
+
+    @Test
+    void scenario11_declaredOutboundLinkWithHttp302DoesNotTriggerUnexpectedRedirect() {
+        String url = "https://news.ycombinator.com";
+        nextDomainNet = new SslAndDomainAnalyzer.DomainNetworkResult("news.ycombinator.com", "209.216.230.207", false, true, List.of());
+        nextSslRes = new SslAndDomainAnalyzer.SslAnalysisResult(true, "CN=R10", "CN=news.ycombinator.com", Instant.now().plusSeconds(8640000), 60, false, false, List.of());
+        nextWebContent = new SafeWebContentAnalyzer.WebContentResult("Hacker News", 0, url, false, 0, 1, false, List.of(), List.of(), List.of(), "abc", "def", false, List.of(), 200, false, true, null);
+        nextDynamicRes = new PlaywrightBehaviorAnalyzer.DynamicBehaviorResult(
+            PlaywrightBehaviorAnalyzer.DynamicStatus.COMPLETED, "Completed",
+            "https://external-article.example/post", "external-article.example", "Article", 0, 0, List.of(), List.of("external-article.example"), false, 50, List.of(url),
+            1, 0, List.of(url), false, 0, 0, 1, false, false, 0, null,
+            List.of(
+                new PlaywrightBehaviorAnalyzer.DynamicEvidence(
+                    1200L, "OUTBOUND_LINK_CLICK", "CLICK", 2, "DESKTOP", url, "https://external-article.example/post", null, null,
+                    "Outbound link clicked (<a> declared href=https://external-article.example/post) -> https://external-article.example/post"),
+                new PlaywrightBehaviorAnalyzer.DynamicEvidence(
+                    1350L, "HTTP_3XX", "CLICK", 2, "DESKTOP", "http://external-article.example/post", "https://external-article.example/post", 301, null,
+                    "HTTP 301 redirect -> https://external-article.example/post")
+            ));
+
+        UrlScanRequest req = new UrlScanRequest();
+        req.setUrl(url);
+        UrlScanResponse res = urlScanService.scanWebsite(req);
+
+        assertEquals("LOW_RISK", res.getRiskCategory());
+        assertEquals(0, res.getRiskScore());
+        assertEquals("NO THREATS OBSERVED", res.getVerdict());
+        assertFalse(res.getEvidenceItems().stream().anyMatch(e -> "UNEXPECTED_REDIRECT_OR_POPUP".equals(e.get("category"))));
+    }
 }

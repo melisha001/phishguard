@@ -11,11 +11,17 @@ export default function DashboardLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [healthOk, setHealthOk] = useState(null);
+  const [demoMode, setDemoMode] = useState(false);
   const [alerts, setAlerts] = useState([]);
   const [showAlerts, setShowAlerts] = useState(false);
 
   useEffect(() => {
-    checkHealth().then(() => setHealthOk(true)).catch(() => setHealthOk(false));
+    checkHealth()
+      .then((res) => {
+        setHealthOk(true);
+        setDemoMode(res?.services?.demoMode === 'ACTIVE');
+      })
+      .catch(() => setHealthOk(false));
     fetchDashboardMetrics()
       .then((res) => {
         if (res.success && res.data?.mutationAlerts) {
@@ -34,6 +40,7 @@ export default function DashboardLayout() {
     { to: '/scanner/email', label: 'Email Analyzer', icon: Mail },
     { to: '/scanner/image', label: 'Brand Image', icon: ImageIcon },
     { to: '/correlate', label: 'Attack Correlation', icon: GitMerge },
+    ...(demoMode ? [{ to: '/demo', label: 'Demo Scenarios', icon: Activity }] : []),
     { to: '/history', label: 'Scan History', icon: History },
   ];
 

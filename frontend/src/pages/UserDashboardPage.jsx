@@ -127,13 +127,16 @@ export default function UserDashboardPage() {
         const rows = [
           { name: 'Static (Full URL)', data: cmp.staticOnly },
           { name: 'Static (Host-Only)', data: cmp.staticHostOnly },
-          { name: 'Hybrid (Static+Dyn)', data: cmp.hybrid }
+          { name: 'Hybrid (Static+Dyn)', data: cmp.hybrid },
+          { name: 'Hybrid (No Domain Age)', data: cmp.hybridNoDomainAge }
         ].filter((r) => r.data);
+        const val = (v) => (v && typeof v === 'object' ? v.estimate : v);
+        const ciStr = (v) => (v && typeof v === 'object' ? `${v.estimate}% [${v.ciLow95}-${v.ciHigh95}]` : `${v}%`);
         const chartData = rows.map((r) => ({
           name: r.name,
-          Accuracy: r.data.cvAccuracy,
+          Accuracy: val(r.data.cvAccuracy),
           F1: r.data.cvF1,
-          FPR: r.data.cvFalsePositiveRate
+          FPR: val(r.data.cvFalsePositiveRate)
         }));
         return (
           <div className="cyber-card" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -176,17 +179,22 @@ export default function UserDashboardPage() {
                   {rows.map((r) => (
                     <tr key={r.name} style={{ borderBottom: '1px solid rgba(148,163,184,0.12)' }}>
                       <td style={{ padding: '6px', fontWeight: '600' }}>{r.name}</td>
-                      <td style={{ padding: '6px' }}>{r.data.cvAccuracy}%</td>
-                      <td style={{ padding: '6px' }}>{r.data.cvPrecision}%</td>
-                      <td style={{ padding: '6px' }}>{r.data.cvRecall}%</td>
+                      <td style={{ padding: '6px' }}>{ciStr(r.data.cvAccuracy)}</td>
+                      <td style={{ padding: '6px' }}>{ciStr(r.data.cvPrecision)}</td>
+                      <td style={{ padding: '6px' }}>{ciStr(r.data.cvRecall)}</td>
                       <td style={{ padding: '6px' }}>{r.data.cvF1}%</td>
-                      <td style={{ padding: '6px' }}>{r.data.cvFalsePositiveRate}%</td>
+                      <td style={{ padding: '6px' }}>{ciStr(r.data.cvFalsePositiveRate)}</td>
                       <td style={{ padding: '6px' }}>{r.data.cvRocAuc}</td>
-                      <td style={{ padding: '6px' }}>{r.data.holdoutAccuracy}%</td>
+                      <td style={{ padding: '6px' }}>{ciStr(r.data.holdoutAccuracy)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              {cmp.mcnemarHybridVsStatic && (
+                <p style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '8px' }}>
+                  Paired McNemar&apos;s Test (Hybrid vs Static): {cmp.mcnemarHybridVsStatic.conclusion} (b={cmp.mcnemarHybridVsStatic.hybridRightStaticWrong_b}, c={cmp.mcnemarHybridVsStatic.staticRightHybridWrong_c})
+                </p>
+              )}
             </div>
           </div>
         );

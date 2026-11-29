@@ -170,10 +170,23 @@ public class UrlScanServiceImpl implements UrlScanService {
 
         int redirectEventsCount = 0; // handled in dynamicResult.redirectCount()
         // Only count cross-domain redirects from actual redirects/popups, not normal visible <a> link clicks
+        Set<String> declaredOutboundGestures = new java.util.HashSet<>();
+        if (dynamicCompleted && dynamicResult.evidenceEvents() != null) {
+            for (var ev : dynamicResult.evidenceEvents()) {
+                if ("OUTBOUND_LINK_CLICK".equals(ev.type()) && ev.gestureIndex() > 0) {
+                    declaredOutboundGestures.add(ev.contextType() + ":" + ev.gestureIndex());
+                }
+            }
+        }
         List<String> nonLinkClickChain = new ArrayList<>();
         nonLinkClickChain.add(normalizedStartUrl);
         if (dynamicCompleted && dynamicResult.evidenceEvents() != null) {
             for (var ev : dynamicResult.evidenceEvents()) {
+                String gKey = ev.contextType() + ":" + ev.gestureIndex();
+                if (declaredOutboundGestures.contains(gKey)
+                        && ("HTTP_3XX".equals(ev.type()) || "JS_NAVIGATION".equals(ev.type()))) {
+                    continue;
+                }
                 if ("HTTP_3XX".equals(ev.type()) || "META_REFRESH".equals(ev.type())
                         || "JS_NAVIGATION".equals(ev.type()) || "UNEXPECTED_REDIRECT".equals(ev.type())
                         || "UNEXPECTED_POPUP".equals(ev.type()) || "POPUP".equals(ev.type())) {
@@ -289,7 +302,8 @@ public class UrlScanServiceImpl implements UrlScanService {
                     } else {
                         boolean isClickOrTap = "CLICK".equals(ev.trigger()) || "TAP".equals(ev.trigger());
                         boolean isNavOrPopup = "POPUP".equals(type) || "JS_NAVIGATION".equals(type) || "HTTP_3XX".equals(type);
-                        if (isClickOrTap && isNavOrPopup) {
+                        String gKey = ev.contextType() + ":" + ev.gestureIndex();
+                        if (isClickOrTap && isNavOrPopup && !declaredOutboundGestures.contains(gKey)) {
                             String toDomain = extractRegistrableDomain(extractHost(ev.toUrl()));
                             if (!toDomain.isEmpty() && !initialRegistrableDomain.isEmpty() && !toDomain.equals(initialRegistrableDomain)) {
                                 clickTriggeredCrossDomainNav = true;
