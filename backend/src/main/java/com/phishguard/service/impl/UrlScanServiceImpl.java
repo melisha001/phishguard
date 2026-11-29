@@ -17,6 +17,8 @@ import com.phishguard.entity.ScanResult;
 import com.phishguard.entity.WebsiteChangeEvent;
 import com.phishguard.entity.WebsiteSnapshot;
 import com.phishguard.exception.ResourceNotFoundException;
+import com.phishguard.ml.HybridFeatureExtractor;
+import com.phishguard.ml.RdapDomainAgeLookup;
 import com.phishguard.ml.WekaUrlClassifier;
 import com.phishguard.repository.DetectedIndicatorRepository;
 import com.phishguard.repository.DomainAnalysisRepository;
@@ -46,6 +48,9 @@ public class UrlScanServiceImpl implements UrlScanService {
 
     @Autowired(required = false)
     private DemoModeProperties demoModeProperties;
+
+    @Autowired(required = false)
+    private com.phishguard.service.RelatedSiteRedirectService relatedSiteRedirectService;
 
     private final UrlLexicalAnalyzer lexicalAnalyzer;
     private final TyposquattingDetector typosquattingDetector;
@@ -195,7 +200,7 @@ public class UrlScanServiceImpl implements UrlScanService {
         boolean anyTyposquat = typosquat.potentialImpersonation() || finalTyposquat.potentialImpersonation();
         String targetedBrand = typosquat.targetedBrand() != null ? typosquat.targetedBrand() : finalTyposquat.targetedBrand();
 
-        // 6. Weka Machine Learning Inference (evaluate initial URL and final redirected destination if different)
+        // 6. Weka Machine Learning Inference (Hybrid static+dynamic when available, static-only fallback otherwise)
         WekaUrlClassifier.PredictionResult mlResult = mlClassifier.predict(lexical);
         String mlEvaluatedUrl = url;
         if (!finalDestinationUrl.equalsIgnoreCase(normalizedStartUrl)) {
@@ -207,7 +212,18 @@ public class UrlScanServiceImpl implements UrlScanService {
                 mlEvaluatedUrl = finalDestinationUrl;
             }
         }
-        Integer mlPhishingConfidence = mlResult.isModelAvailable() ? (int) Math.round(mlResult.phishingProbability()) : null;
+        int domainAgeDays = (!"localhost".equalsIgnoreCase(host) && !domainNet.isPrivateOrLocalIp())
+            ? RdapDomainAgeLookup.lookupDomainAgeDays(initialRegistrableDomain)
+            : -1;
+        HybridFeatureExtractor.HybridFeatures hybridFeatures = HybridFeatureExtractor.extract(
+            url, lexical, webContent, dynamicResult, sslRes, domainAgeDays
+        );
+        WekaUrlClassifier.HybridPredictionResult hybridPred = mlClassifier.predictHybrid(
+            hybridFeatures, lexical, includeDynamic && dynamicCompleted
+        );
+        Integer mlPhishingConfidence = hybridPred.isModelAvailable()
+            ? (int) Math.round(hybridPred.phishingProbability())
+            : (mlResult.isModelAvailable() ? (int) Math.round(mlResult.phishingProbability()) : null);
 
         // 7. Track unavailable modules so incomplete checks aren't reported as safe
         List<String> unavailableModules = new ArrayList<>();
@@ -433,6 +449,50 @@ public class UrlScanServiceImpl implements UrlScanService {
             riskResult.evidenceItems(),
             dynamicResult != null ? dynamicResult.evidenceEvents() : List.of()
         );
+        // Block D: Related-site redirect handling via depth-1 child scan
+        if (relatedSiteRedirectService != null && !ssrfBlocked
+                && (clickTriggeredCrossDomainNav || unexpectedRedirectOrPopup || crossDomainRedirectCount >= 1)
+                && finalDestinationUrl != null && !extractRegistrableDomain(extractHost(url)).equals(extractRegistrableDomain(extractHost(finalDestinationUrl)))) {
+            String originTitle = dynamicResult != null && !dynamicResult.dynamicTitle().isBlank()
+                ? dynamicResult.dynamicTitle() : webContent.pageTitle();
+            String originShot = dynamicResult != null ? dynamicResult.screenshotPath() : null;
+            var relDecision = relatedSiteRedirectService.evaluateRedirect(url, webContent, originTitle, originShot, finalDestinationUrl);
+            List<RiskScoringEngine.EvidenceRecord> updatedList = new ArrayList<>();
+            boolean replaced = false;
+            for (RiskScoringEngine.EvidenceRecord ev : enrichedEvidence) {
+                if (!replaced && ("UNEXPECTED_REDIRECT_OR_POPUP".equals(ev.category())
+                        || "CROSS_DOMAIN_REDIRECT".equals(ev.category())
+                        || "CROSS_DOMAIN_REDIRECTS".equals(ev.category()))) {
+                    replaced = true;
+                    updatedList.add(new RiskScoringEngine.EvidenceRecord(
+                        relDecision.relatedSite() ? "RELATED_SITE_REDIRECT" : ev.category(),
+                        relDecision.relatedSite() ? "INFO" : ev.tier(),
+                        relDecision.description(),
+                        relDecision.relatedSite() ? "INFO" : ev.severity(),
+                        ev.timestampMs(), ev.trigger(), ev.clickedElement(), ev.declaredHref(),
+                        relDecision.destinationUrl(), ev.scriptSource(),
+                        relDecision.relatedSite() ? 0 : ev.scoreContribution()
+                    ));
+                } else {
+                    updatedList.add(ev);
+                }
+            }
+            if (replaced) {
+                enrichedEvidence = updatedList;
+                int newSum = enrichedEvidence.stream().mapToInt(RiskScoringEngine.EvidenceRecord::scoreContribution).sum();
+                int newScore = Math.min(100, newSum);
+                savedScan.setRiskScore(newScore);
+                if (newScore <= 20) savedScan.setRiskCategory("LOW_RISK");
+                else if (newScore <= 40) savedScan.setRiskCategory("MODERATE_RISK");
+                else if (newScore <= 60) savedScan.setRiskCategory("MEDIUM_RISK");
+                else if (newScore <= 80) savedScan.setRiskCategory("HIGH_RISK");
+                else savedScan.setRiskCategory("CRITICAL_RISK");
+                scanRepository.save(savedScan);
+                scanResult.setRuleScore(newScore);
+                if (newScore <= 20) scanResult.setFinalVerdict("NO THREATS OBSERVED");
+                scanResultRepository.save(scanResult);
+            }
+        }
         if (!enrichedEvidence.isEmpty()) {
             for (RiskScoringEngine.EvidenceRecord ev : enrichedEvidence) {
                 scanEvidenceRepository.save(new ScanEvidence(
@@ -581,7 +641,10 @@ public class UrlScanServiceImpl implements UrlScanService {
 
         Map<String, Object> mlPayload = new LinkedHashMap<>();
         mlPayload.put("algorithm", "Random Forest (Weka 3.8.6)");
-        mlPayload.put("experimentalLexicalOnly", true);
+        mlPayload.put("modelVariant", hybridPred.modelVariant());
+        mlPayload.put("datasetSampleCount", hybridPred.datasetSampleCount());
+        mlPayload.put("reliabilityNote", hybridPred.reliabilityNote());
+        mlPayload.put("experimentalLexicalOnly", !"HYBRID".equals(hybridPred.modelVariant()));
         if (ssrfBlocked) {
             mlPayload.put("predictedClass", "N/A");
             mlPayload.put("confidence", 0.0);
@@ -593,26 +656,27 @@ public class UrlScanServiceImpl implements UrlScanService {
             mlPayload.put("confidence", 0.0);
             mlPayload.put("phishingProbability", 0.0);
             mlPayload.put("legitimateProbability", 0.0);
-            mlPayload.put("assessmentNote", "ML lexical prediction withheld because target verification was incomplete.");
+            mlPayload.put("assessmentNote", "ML prediction withheld because target verification was incomplete.");
         } else {
-            mlPayload.put("predictedClass", mlResult.predictedClass());
-            mlPayload.put("confidence", mlResult.confidence());
-            mlPayload.put("phishingProbability", mlResult.phishingProbability());
-            mlPayload.put("legitimateProbability", mlResult.legitimateProbability());
+            mlPayload.put("predictedClass", hybridPred.predictedClass());
+            mlPayload.put("confidence", hybridPred.confidence());
+            mlPayload.put("phishingProbability", hybridPred.phishingProbability());
+            mlPayload.put("legitimateProbability", hybridPred.legitimateProbability());
             mlPayload.put("crossValidationAccuracy", mlResult.evaluationAccuracy());
-            mlPayload.put("scope", "URL Lexical Features Only (Experimental)");
+            mlPayload.put("scope", "HYBRID".equals(hybridPred.modelVariant())
+                ? "Hybrid Static + Dynamic Features (n=" + hybridPred.datasetSampleCount() + ")"
+                : "static-only (dynamic unavailable)");
             mlPayload.put("evaluatedUrl", mlEvaluatedUrl);
-            boolean mlSaysLegit = "legitimate".equalsIgnoreCase(mlResult.predictedClass());
+            boolean mlSaysLegit = "legitimate".equalsIgnoreCase(hybridPred.predictedClass());
             boolean riskNotSafe = riskResult.category() != RiskScoringEngine.RiskCategory.LOW_RISK;
             if (mlSaysLegit && riskNotSafe) {
                 mlPayload.put("assessmentNote",
-                    "Weka ML evaluates URL syntax only; final risk reflects behavioral, redirect, or content verification signals.");
+                    "ML predicted legitimate; final risk reflects behavioral, redirect, or content verification signals.");
             } else if (mlSaysLegit) {
-                mlPayload.put("assessmentNote",
-                    "Lexical-only ML model (Tranco/OpenPhish/PhishTank); not a guarantee of safety.");
+                mlPayload.put("assessmentNote", hybridPred.reliabilityNote());
             } else {
                 mlPayload.put("assessmentNote",
-                    "Hybrid fusion: Weka ML lexical classifier flagged phishing signals alongside forensic rules.");
+                    "Hybrid fusion (" + hybridPred.modelVariant() + "): ML classifier flagged phishing signals alongside forensic rules.");
             }
         }
         WekaUrlClassifier.EvaluationSummary evalSummary = mlClassifier.getEvaluationSummary();

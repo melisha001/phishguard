@@ -1,89 +1,88 @@
 {
-  "evidenceSum" : 176,
   "dynamicEvents" : [ {
-    "timestampMs" : 4302,
+    "timestampMs" : 4264,
     "type" : "POPUP",
     "trigger" : "CLICK",
     "gestureIndex" : 1,
     "contextType" : "DESKTOP",
-    "fromUrl" : "http://127.0.0.1:55039/phish-sbi",
-    "toUrl" : "http://127.0.0.1:55039/target",
+    "fromUrl" : "http://127.0.0.1:63341/phish-sbi",
+    "toUrl" : "http://127.0.0.1:63341/target",
     "statusCode" : null,
     "scriptUrl" : null,
-    "details" : "Unexpected popup on non-anchor <body> after CLICK #1 (desktop, declared href=none) -> http://127.0.0.1:55039/target"
+    "details" : "Unexpected popup on non-anchor <body> after CLICK #1 (desktop, declared href=none) -> http://127.0.0.1:63341/target"
   }, {
-    "timestampMs" : 15632,
+    "timestampMs" : 15595,
     "type" : "FORM_INJECTED",
     "trigger" : "LOAD",
     "gestureIndex" : 0,
     "contextType" : "DESKTOP",
-    "fromUrl" : "http://127.0.0.1:55039/phish-sbi",
-    "toUrl" : "http://127.0.0.1:55039/phish-sbi",
+    "fromUrl" : "http://127.0.0.1:63341/phish-sbi",
+    "toUrl" : "http://127.0.0.1:63341/phish-sbi",
     "statusCode" : null,
     "scriptUrl" : null,
-    "details" : "Password field subtree injected 2005ms after load |     at pushEv (<anonymous>:39:22) |     at MutationObserver.<anonymous> (<anonymous>:135:15)"
+    "details" : "Password field subtree injected 2006ms after load |     at pushEv (<anonymous>:39:22) |     at MutationObserver.<anonymous> (<anonymous>:135:15)"
   }, {
-    "timestampMs" : 15632,
+    "timestampMs" : 15596,
     "type" : "JS_NAVIGATION",
     "trigger" : "CLICK",
     "gestureIndex" : 1,
     "contextType" : "DESKTOP",
-    "fromUrl" : "http://127.0.0.1:55039/phish-sbi",
+    "fromUrl" : "http://127.0.0.1:63341/phish-sbi",
     "toUrl" : "/target",
     "statusCode" : null,
     "scriptUrl" : "http://127",
-    "details" : "window.open(_blank) |     at pushEv (<anonymous>:39:22) |     at window.open (<anonymous>:90:5) |     at document.addEventListener.once (http://127.0.0.1:55039/phish-sbi:20:14)"
+    "details" : "window.open(_blank) |     at pushEv (<anonymous>:39:22) |     at window.open (<anonymous>:90:5) |     at document.addEventListener.once (http://127.0.0.1:63341/phish-sbi:20:14)"
   }, {
-    "timestampMs" : 15639,
+    "timestampMs" : 15599,
     "type" : "GLOBAL_CLICK_HANDLER",
     "trigger" : "LOAD",
     "gestureIndex" : 0,
     "contextType" : "DESKTOP",
-    "fromUrl" : "http://127.0.0.1:55039/phish-sbi",
+    "fromUrl" : "http://127.0.0.1:63341/phish-sbi",
     "toUrl" : "",
     "statusCode" : null,
     "scriptUrl" : null,
     "details" : "Page registers a global click handler (document.click) that can redirect on any click: function() { window.open('/target', '_blank'); }"
   }, {
-    "timestampMs" : 19599,
+    "timestampMs" : 19570,
     "type" : "POPUP",
     "trigger" : "TAP",
     "gestureIndex" : 1,
     "contextType" : "MOBILE",
-    "fromUrl" : "http://127.0.0.1:55039/phish-sbi",
-    "toUrl" : "http://127.0.0.1:55039/target",
+    "fromUrl" : "http://127.0.0.1:63341/phish-sbi",
+    "toUrl" : "http://127.0.0.1:63341/target",
     "statusCode" : null,
     "scriptUrl" : null,
-    "details" : "Unexpected popup on non-anchor <body> after TAP #1 (mobile, declared href=none) -> http://127.0.0.1:55039/target"
+    "details" : "Unexpected popup on non-anchor <body> after TAP #1 (mobile, declared href=none) -> http://127.0.0.1:63341/target"
   }, {
-    "timestampMs" : 30935,
+    "timestampMs" : 30886,
     "type" : "FORM_INJECTED",
     "trigger" : "LOAD",
     "gestureIndex" : 0,
     "contextType" : "MOBILE",
-    "fromUrl" : "http://127.0.0.1:55039/phish-sbi",
-    "toUrl" : "http://127.0.0.1:55039/phish-sbi",
+    "fromUrl" : "http://127.0.0.1:63341/phish-sbi",
+    "toUrl" : "http://127.0.0.1:63341/phish-sbi",
     "statusCode" : null,
     "scriptUrl" : null,
-    "details" : "Password field subtree injected 2006ms after load |     at pushEv (<anonymous>:39:22) |     at MutationObserver.<anonymous> (<anonymous>:135:15)"
+    "details" : "Password field subtree injected 2004ms after load |     at pushEv (<anonymous>:39:22) |     at MutationObserver.<anonymous> (<anonymous>:135:15)"
   }, {
-    "timestampMs" : 30935,
+    "timestampMs" : 30886,
     "type" : "JS_NAVIGATION",
     "trigger" : "TAP",
     "gestureIndex" : 1,
     "contextType" : "MOBILE",
-    "fromUrl" : "http://127.0.0.1:55039/phish-sbi",
+    "fromUrl" : "http://127.0.0.1:63341/phish-sbi",
     "toUrl" : "/target",
     "statusCode" : null,
     "scriptUrl" : "http://127",
-    "details" : "window.open(_blank) |     at pushEv (<anonymous>:39:22) |     at window.open (<anonymous>:90:5) |     at document.addEventListener.once (http://127.0.0.1:55039/phish-sbi:20:14)"
+    "details" : "window.open(_blank) |     at pushEv (<anonymous>:39:22) |     at window.open (<anonymous>:90:5) |     at document.addEventListener.once (http://127.0.0.1:63341/phish-sbi:20:14)"
   }, {
-    "timestampMs" : 30939,
+    "timestampMs" : 30890,
     "type" : "GLOBAL_CLICK_HANDLER",
     "trigger" : "LOAD",
     "gestureIndex" : 0,
     "contextType" : "MOBILE",
-    "fromUrl" : "http://127.0.0.1:55039/phish-sbi",
+    "fromUrl" : "http://127.0.0.1:63341/phish-sbi",
     "toUrl" : "",
     "statusCode" : null,
     "scriptUrl" : null,
@@ -187,20 +186,21 @@
     "scriptSource" : null,
     "scoreContribution" : 0
   }, {
-    "category" : "ML_LEXICAL_SIGNAL",
+    "category" : "ML_HYBRID_SIGNAL",
     "tier" : "STRONG",
-    "description" : "Weka Random Forest lexical classifier flagged URL (85% phishing prob.)",
+    "description" : "ML hybrid: 85% phishing, +17 pts",
     "severity" : "MEDIUM",
     "timestampMs" : null,
     "trigger" : "STATIC",
-    "clickedElement" : null,
-    "declaredHref" : null,
-    "actualDestination" : null,
-    "scriptSource" : null,
-    "scoreContribution" : 21
+    "clickedElement" : "none",
+    "declaredHref" : "none",
+    "actualDestination" : "none",
+    "scriptSource" : "none",
+    "scoreContribution" : 17
   } ],
   "riskCategory" : "CRITICAL_RISK",
-  "scannedUrl" : "http://127.0.0.1:55039/phish-sbi",
+  "scannedUrl" : "http://127.0.0.1:63341/phish-sbi",
   "note" : "Generated from local phishing fixture (test-only blockPrivateIps=false; live port 8080 blocks 127.0.0.1 via SSRF guard)",
-  "riskScore" : 100
+  "riskScore" : 100,
+  "evidenceSum" : 172
 }

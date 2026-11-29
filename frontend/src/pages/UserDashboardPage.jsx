@@ -3,21 +3,22 @@ import { Link } from 'react-router-dom';
 import {
   ShieldCheck, AlertTriangle, ShieldAlert, Activity, GitCompare, Globe, Mail, QrCode
 } from 'lucide-react';
-import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, PieChart, Pie, Cell } from 'recharts';
-import { fetchDashboardMetrics } from '../services/scanService';
+import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, PieChart, Pie, Cell, Legend } from 'recharts';
+import { fetchDashboardMetrics, fetchMlEvaluationApi } from '../services/scanService';
 
 const COLORS = ['#10b981', '#f59e0b', '#ef4444'];
 
 export default function UserDashboardPage() {
   const [metrics, setMetrics] = useState(null);
+  const [mlEval, setMlEval] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetchDashboardMetrics()
-      .then((res) => {
-        if (res.success) setMetrics(res.data);
+    Promise.allSettled([fetchDashboardMetrics(), fetchMlEvaluationApi()])
+      .then(([dashRes, mlRes]) => {
+        if (dashRes.status === 'fulfilled' && dashRes.value?.success) setMetrics(dashRes.value.data);
+        if (mlRes.status === 'fulfilled' && mlRes.value?.success) setMlEval(mlRes.value.data);
       })
-      .catch(() => {})
       .finally(() => setLoading(false));
   }, []);
 
@@ -119,6 +120,77 @@ export default function UserDashboardPage() {
           </div>
         )}
       </div>
+
+      {/* Phase 5: Static-Only vs Hybrid ML Model Comparison */}
+      {(mlEval?.hybridComparison?.staticOnly || mlEval?.staticOnly) && (() => {
+        const cmp = mlEval.hybridComparison || mlEval;
+        const rows = [
+          { name: 'Static (Full URL)', data: cmp.staticOnly },
+          { name: 'Static (Host-Only)', data: cmp.staticHostOnly },
+          { name: 'Hybrid (Static+Dyn)', data: cmp.hybrid }
+        ].filter((r) => r.data);
+        const chartData = rows.map((r) => ({
+          name: r.name,
+          Accuracy: r.data.cvAccuracy,
+          F1: r.data.cvF1,
+          FPR: r.data.cvFalsePositiveRate
+        }));
+        return (
+          <div className="cyber-card" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <div>
+              <h3 style={{ fontSize: '15px', fontWeight: '700', margin: 0 }}>
+                Phase 5 ML Comparison: Static-Only vs Hybrid (10-Fold Stratified CV &amp; Grouped Hold-Out)
+              </h3>
+              <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '4px' }}>
+                Dataset: {cmp.datasetCounts?.validTotal ?? 0} live-scanned URLs ({cmp.datasetCounts?.validBenign ?? 0} benign, {cmp.datasetCounts?.validPhishing ?? 0} phishing; {cmp.datasetCounts?.droppedTotal ?? 0} dead/unreachable dropped).
+              </p>
+            </div>
+            <div style={{ height: '220px' }}>
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={chartData}>
+                  <XAxis dataKey="name" stroke="#94a3b8" fontSize={12} />
+                  <YAxis stroke="#94a3b8" fontSize={12} domain={[0, 100]} />
+                  <Tooltip />
+                  <Legend />
+                  <Bar dataKey="Accuracy" fill="#06b6d4" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="F1" fill="#10b981" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="FPR" fill="#ef4444" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
+                <thead>
+                  <tr style={{ borderBottom: '1px solid var(--border-subtle)', textAlign: 'left', color: 'var(--text-dim)' }}>
+                    <th style={{ padding: '6px' }}>Model</th>
+                    <th style={{ padding: '6px' }}>CV Acc</th>
+                    <th style={{ padding: '6px' }}>CV Prec</th>
+                    <th style={{ padding: '6px' }}>CV Rec</th>
+                    <th style={{ padding: '6px' }}>CV F1</th>
+                    <th style={{ padding: '6px' }}>CV FPR</th>
+                    <th style={{ padding: '6px' }}>ROC-AUC</th>
+                    <th style={{ padding: '6px' }}>Hold-Out Acc</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.name} style={{ borderBottom: '1px solid rgba(148,163,184,0.12)' }}>
+                      <td style={{ padding: '6px', fontWeight: '600' }}>{r.name}</td>
+                      <td style={{ padding: '6px' }}>{r.data.cvAccuracy}%</td>
+                      <td style={{ padding: '6px' }}>{r.data.cvPrecision}%</td>
+                      <td style={{ padding: '6px' }}>{r.data.cvRecall}%</td>
+                      <td style={{ padding: '6px' }}>{r.data.cvF1}%</td>
+                      <td style={{ padding: '6px' }}>{r.data.cvFalsePositiveRate}%</td>
+                      <td style={{ padding: '6px' }}>{r.data.cvRocAuc}</td>
+                      <td style={{ padding: '6px' }}>{r.data.holdoutAccuracy}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

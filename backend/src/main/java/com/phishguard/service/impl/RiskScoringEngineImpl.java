@@ -67,11 +67,11 @@ public class RiskScoringEngineImpl implements RiskScoringEngine {
     @Value("${app.ml.fusion.min-phishing-confidence:70}")
     private int mlMinConfidence = 70;
 
-    @Value("${app.ml.fusion.weight-multiplier:0.25}")
-    private double mlWeightMultiplier = 0.25;
+    @Value("${app.ml.fusion.weight-multiplier:0.20}")
+    private double mlWeightMultiplier = 0.20;
 
-    @Value("${app.ml.fusion.max-contribution:25}")
-    private int mlMaxContribution = 25;
+    @Value("${app.ml.fusion.max-contribution:20}")
+    private int mlMaxContribution = 20;
 
     @Override
     public RiskScoreResult evaluateRisk(
@@ -312,8 +312,9 @@ public class RiskScoringEngineImpl implements RiskScoringEngine {
         if (mlFusionEnabled && mlConfidencePhishing != null && mlConfidencePhishing >= mlMinConfidence
                 && (!strongItems.isEmpty() || lexicalScore >= 30)) {
             mlContribution = Math.min(mlMaxContribution, (int) Math.round(mlConfidencePhishing * mlWeightMultiplier));
-            allScored.add(new EvidenceRecord("ML_LEXICAL_SIGNAL", "STRONG",
-                "Weka Random Forest lexical classifier flagged URL (" + mlConfidencePhishing + "% phishing prob.)", "MEDIUM",
+            String mlLabel = !missing.contains("DYNAMIC_BROWSER") ? "ML hybrid" : "ML static-only (dynamic unavailable)";
+            allScored.add(new EvidenceRecord("ML_HYBRID_SIGNAL", "STRONG",
+                mlLabel + ": " + mlConfidencePhishing + "% phishing, +" + mlContribution + " pts", "MEDIUM",
                 null, "STATIC", "none", "none", "none", "none", mlContribution));
         }
 

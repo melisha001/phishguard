@@ -48,8 +48,8 @@ app:
     fusion:
       enabled: true
       min-phishing-confidence: 70
-      weight-multiplier: 0.25
-      max-contribution: 25
+      weight-multiplier: 0.20
+      max-contribution: 20
   reference-logos-dir: data/reference_logos
   risk:
     weights:

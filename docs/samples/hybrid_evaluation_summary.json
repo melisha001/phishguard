@@ -1,0 +1,162 @@
+{
+  "datasetCounts" : {
+    "totalAttempted" : 138,
+    "validTotal" : 102,
+    "dropReasons" : {
+      "HTTP_OR_FETCH_FAIL" : 17,
+      "DNS_UNRESOLVABLE" : 17,
+      "SSRF_BLOCKED" : 2
+    },
+    "validPhishing" : 51,
+    "validBenign" : 51,
+    "droppedTotal" : 36
+  },
+  "staticOnly" : {
+    "modelVariant" : "static_full_url",
+    "sampleCount" : 102,
+    "benignCount" : 51,
+    "phishingCount" : 51,
+    "cvFolds" : 10,
+    "cvAccuracy" : 93.14,
+    "cvPrecision" : 94.0,
+    "cvRecall" : 92.16,
+    "cvF1" : 93.07,
+    "cvFalsePositiveRate" : 5.88,
+    "cvRocAuc" : 0.9744,
+    "cvConfusionMatrix" : [ [ 48.0, 3.0 ], [ 4.0, 47.0 ] ],
+    "holdoutTrainSize" : 83,
+    "holdoutTestSize" : 19,
+    "holdoutAccuracy" : 84.21,
+    "holdoutPrecision" : 72.73,
+    "holdoutRecall" : 100.0,
+    "holdoutF1" : 84.21,
+    "holdoutFpr" : 27.27,
+    "holdoutRocAuc" : 0.9659,
+    "topFeatureImportance" : [ {
+      "importance" : 0.4839,
+      "feature" : "special_char_count"
+    }, {
+      "importance" : 0.468,
+      "feature" : "dot_count"
+    }, {
+      "importance" : 0.3903,
+      "feature" : "url_length"
+    }, {
+      "importance" : 0.307,
+      "feature" : "subdomain_count"
+    }, {
+      "importance" : 0.1557,
+      "feature" : "has_https"
+    }, {
+      "importance" : 0.0,
+      "feature" : "is_ip_host"
+    }, {
+      "importance" : 0.0,
+      "feature" : "has_suspicious_words"
+    }, {
+      "importance" : 0.0,
+      "feature" : "is_shortener"
+    } ]
+  },
+  "staticHostOnly" : {
+    "modelVariant" : "static_host_only",
+    "sampleCount" : 102,
+    "benignCount" : 51,
+    "phishingCount" : 51,
+    "cvFolds" : 10,
+    "cvAccuracy" : 88.24,
+    "cvPrecision" : 91.49,
+    "cvRecall" : 84.31,
+    "cvF1" : 87.76,
+    "cvFalsePositiveRate" : 7.84,
+    "cvRocAuc" : 0.9018,
+    "cvConfusionMatrix" : [ [ 47.0, 4.0 ], [ 8.0, 43.0 ] ],
+    "holdoutTrainSize" : 83,
+    "holdoutTestSize" : 19,
+    "holdoutAccuracy" : 78.95,
+    "holdoutPrecision" : 70.0,
+    "holdoutRecall" : 87.5,
+    "holdoutF1" : 77.78,
+    "holdoutFpr" : 27.27,
+    "holdoutRocAuc" : 0.8523,
+    "topFeatureImportance" : [ {
+      "importance" : 0.3825,
+      "feature" : "special_char_count"
+    }, {
+      "importance" : 0.3277,
+      "feature" : "url_length"
+    }, {
+      "importance" : 0.307,
+      "feature" : "dot_count"
+    }, {
+      "importance" : 0.307,
+      "feature" : "subdomain_count"
+    }, {
+      "importance" : 0.1557,
+      "feature" : "has_https"
+    }, {
+      "importance" : 0.0,
+      "feature" : "is_ip_host"
+    }, {
+      "importance" : 0.0,
+      "feature" : "has_suspicious_words"
+    }, {
+      "importance" : 0.0,
+      "feature" : "is_shortener"
+    } ]
+  },
+  "hybrid" : {
+    "modelVariant" : "hybrid_static_dynamic",
+    "sampleCount" : 102,
+    "benignCount" : 51,
+    "phishingCount" : 51,
+    "cvFolds" : 10,
+    "cvAccuracy" : 95.1,
+    "cvPrecision" : 92.59,
+    "cvRecall" : 98.04,
+    "cvF1" : 95.24,
+    "cvFalsePositiveRate" : 7.84,
+    "cvRocAuc" : 0.9892,
+    "cvConfusionMatrix" : [ [ 47.0, 4.0 ], [ 1.0, 50.0 ] ],
+    "holdoutTrainSize" : 83,
+    "holdoutTestSize" : 19,
+    "holdoutAccuracy" : 84.21,
+    "holdoutPrecision" : 72.73,
+    "holdoutRecall" : 100.0,
+    "holdoutF1" : 84.21,
+    "holdoutFpr" : 27.27,
+    "holdoutRocAuc" : 0.9545,
+    "topFeatureImportance" : [ {
+      "importance" : 0.5344,
+      "feature" : "domain_age_days"
+    }, {
+      "importance" : 0.4839,
+      "feature" : "special_char_count"
+    }, {
+      "importance" : 0.468,
+      "feature" : "dot_count"
+    }, {
+      "importance" : 0.3903,
+      "feature" : "url_length"
+    }, {
+      "importance" : 0.307,
+      "feature" : "subdomain_count"
+    }, {
+      "importance" : 0.178,
+      "feature" : "third_party_domain_count"
+    }, {
+      "importance" : 0.1557,
+      "feature" : "has_https"
+    }, {
+      "importance" : 0.1151,
+      "feature" : "hidden_iframe_count"
+    }, {
+      "importance" : 0.0856,
+      "feature" : "ssl_valid"
+    }, {
+      "importance" : 0.084,
+      "feature" : "redirect_count"
+    } ]
+  },
+  "limitations" : [ "Dead/unreachable phishing URLs were dropped during live sandbox scanning; dataset reflects live-reachable URLs at collection time.", "RDAP domain age is -1 when missing or rate-limited (never fabricated).", "Grouped split ensures no registrable domain appears in both train and test sets." ]
+}

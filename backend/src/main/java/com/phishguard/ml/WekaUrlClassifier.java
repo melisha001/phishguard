@@ -1,12 +1,14 @@
 package com.phishguard.ml;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.phishguard.analyzer.UrlLexicalAnalyzer;
 import com.phishguard.entity.MlModelEvaluation;
 import com.phishguard.repository.MlModelEvaluationRepository;
 import java.io.File;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,6 +33,9 @@ public class WekaUrlClassifier {
 
     private RandomForest model;
     private Instances datasetHeader;
+    private RandomForest hybridModel;
+    private Instances hybridHeader;
+    private Map<String, Object> hybridComparisonSummary;
     private boolean modelTrained = false;
     private double modelAccuracy = 0.0;
     private EvaluationSummary evaluationSummary;
@@ -51,6 +56,17 @@ public class WekaUrlClassifier {
         double legitimateProbability,
         boolean isModelAvailable,
         double evaluationAccuracy
+    ) {}
+
+    public record HybridPredictionResult(
+        String predictedClass,
+        double confidence,
+        double phishingProbability,
+        double legitimateProbability,
+        boolean isModelAvailable,
+        String modelVariant,
+        String reliabilityNote,
+        int datasetSampleCount
     ) {}
 
     public record EvaluationSummary(
@@ -151,6 +167,7 @@ public class WekaUrlClassifier {
                 modelDest.getParentFile().mkdirs();
             }
             SerializationHelper.write(modelPath, rf);
+            loadHybridArtifacts();
 
             logger.info("Random Forest URL model trained. {}-Fold CV Accuracy: {}%, Precision: {}%, Recall: {}%, F1: {}%",
                 folds, modelAccuracy, precision, recall, f1);
@@ -223,6 +240,85 @@ public class WekaUrlClassifier {
             logger.error("Error during Weka inference: {}", e.getMessage());
             return new PredictionResult("ERROR", 0.0, 0.0, 0.0, false, modelAccuracy);
         }
+    }
+
+    private void loadHybridArtifacts() {
+        try {
+            Path hybridModelFile = Path.of("data", "models", "weka_rf_hybrid.model");
+            if (Files.exists(hybridModelFile)) {
+                this.hybridModel = (RandomForest) SerializationHelper.read(hybridModelFile.toString());
+                ArrayList<Attribute> attrs = new ArrayList<>();
+                for (String name : HybridFeatureExtractor.STATIC_FEATURES) attrs.add(new Attribute(name));
+                for (String name : HybridFeatureExtractor.DYNAMIC_FEATURES) attrs.add(new Attribute(name));
+                attrs.add(new Attribute("class", List.of("legitimate", "phishing")));
+                this.hybridHeader = new Instances("hybrid_phishing_dataset", attrs, 0);
+                this.hybridHeader.setClassIndex(attrs.size() - 1);
+            }
+            Path summaryFile = Path.of("data", "models", "hybrid_evaluation_summary.json");
+            if (Files.exists(summaryFile)) {
+                this.hybridComparisonSummary = new ObjectMapper().readValue(summaryFile.toFile(), new TypeReference<>() {});
+            }
+        } catch (Exception e) {
+            logger.warn("Could not load hybrid ML artifacts: {}", e.getMessage());
+        }
+    }
+
+    public HybridPredictionResult predictHybrid(
+        HybridFeatureExtractor.HybridFeatures hybridFeatures,
+        UrlLexicalAnalyzer.LexicalAnalysisResult lexicalFeatures,
+        boolean dynamicAvailable
+    ) {
+        if (!modelTrained || model == null) {
+            trainAndEvaluate();
+        }
+        int hybridCount = 102;
+        if (hybridComparisonSummary != null && hybridComparisonSummary.get("datasetCounts") instanceof Map<?, ?> dc) {
+            Object vt = dc.get("validTotal");
+            if (vt instanceof Number n) hybridCount = n.intValue();
+        }
+
+        if (dynamicAvailable && hybridModel != null && hybridHeader != null && hybridFeatures != null) {
+            try {
+                Instance inst = new DenseInstance(hybridHeader.numAttributes());
+                inst.setDataset(hybridHeader);
+                double[] vals = hybridFeatures.toHybridArray();
+                for (int i = 0; i < vals.length; i++) inst.setValue(i, vals[i]);
+                double[] dist = hybridModel.distributionForInstance(inst);
+                double probLegit = dist.length > 0 ? dist[0] : 0.5;
+                double probPhish = dist.length > 1 ? dist[1] : 0.5;
+                String predClass = hybridHeader.classAttribute().value((int) hybridModel.classifyInstance(inst));
+                double conf = Math.max(probLegit, probPhish) * 100.0;
+                return new HybridPredictionResult(
+                    predClass,
+                    Math.round(conf * 10.0) / 10.0,
+                    Math.round(probPhish * 1000.0) / 10.0,
+                    Math.round(probLegit * 1000.0) / 10.0,
+                    true,
+                    "HYBRID",
+                    "Hybrid static+dynamic Random Forest (n=" + hybridCount + " live-scanned URLs; bounded fusion signal)",
+                    hybridCount
+                );
+            } catch (Exception e) {
+                logger.warn("Hybrid prediction failed, falling back to static-only: {}", e.getMessage());
+            }
+        }
+
+        PredictionResult staticRes = predict(lexicalFeatures);
+        return new HybridPredictionResult(
+            staticRes.predictedClass(),
+            staticRes.confidence(),
+            staticRes.phishingProbability(),
+            staticRes.legitimateProbability(),
+            staticRes.isModelAvailable(),
+            "static-only (dynamic unavailable)",
+            "Dynamic features unavailable; fell back to static-only lexical model (n=1000; not standalone proof)",
+            evaluationSummary != null ? evaluationSummary.sampleCount() : 1000
+        );
+    }
+
+    public Map<String, Object> getHybridComparisonSummary() {
+        if (!modelTrained) trainAndEvaluate();
+        return hybridComparisonSummary;
     }
 
     public EvaluationSummary getEvaluationSummary() {

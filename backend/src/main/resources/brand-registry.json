@@ -1,5 +1,5 @@
 [
-  { "brand": "SBI", "aliases": ["sbi", "state bank of india", "sbi net banking", "onlinesbi", "yono sbi"], "officialDomains": ["sbi.co.in", "onlinesbi.sbi", "sbi.co", "statebankofindia.com"] },
+  { "brand": "SBI", "aliases": ["sbi", "state bank of india", "sbi net banking", "onlinesbi", "yono sbi"], "officialDomains": ["sbi.co.in", "sbi.bank.in", "onlinesbi.sbi", "sbi.co", "statebankofindia.com"] },
   { "brand": "HDFC", "aliases": ["hdfc", "hdfc bank", "hdfc netbanking"], "officialDomains": ["hdfcbank.com", "hdfc.com"] },
   { "brand": "ICICI", "aliases": ["icici", "icici bank", "imobile pay"], "officialDomains": ["icicibank.com", "icici.com"] },
   { "brand": "Axis Bank", "aliases": ["axis bank", "axisbank"], "officialDomains": ["axisbank.com"] },

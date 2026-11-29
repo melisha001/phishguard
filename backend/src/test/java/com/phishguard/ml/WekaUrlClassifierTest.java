@@ -35,5 +35,14 @@ class WekaUrlClassifierTest {
         assertTrue(prediction.isModelAvailable());
         assertEquals("phishing", prediction.predictedClass());
         assertTrue(prediction.phishingProbability() > 50.0);
+
+        var hybridFeat = HybridFeatureExtractor.extract("http://192.168.1.1/paypal/verify.php", features, null, null, null, -1);
+        var fallbackPred = classifier.predictHybrid(hybridFeat, features, false);
+        assertEquals("static-only (dynamic unavailable)", fallbackPred.modelVariant());
+
+        var hybridPred = classifier.predictHybrid(hybridFeat, features, true);
+        assertTrue(hybridPred.isModelAvailable());
+        assertEquals("HYBRID", hybridPred.modelVariant());
+        assertNotNull(classifier.getHybridComparisonSummary());
     }
 }
