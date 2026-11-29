@@ -20,3 +20,8 @@ Thumbs.db
 # secrets
 .env
 *.env.local
+
+# dataset scan progress (contains live phishing URLs)
+hybrid_scan_progress*.jsonl
+**/hybrid_scan_progress*.jsonl
+backend/data/datasets/*.jsonl
