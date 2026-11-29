@@ -198,14 +198,38 @@ public class PdfReportService {
                     + " | Dynamic Analysis: " + snapshot.getDynamicAnalysisStatus(), bodyFont));
 
                 List<WebsiteChangeEvent> events = changeEventRepository.findByCanonicalUrlOrderByCreatedAtDesc(snapshot.getCanonicalUrl());
-                events.stream()
+                WebsiteChangeEvent matchedEvent = events.stream()
                     .filter(ev -> ev.getCurrentSnapshotId().equals(snapshot.getId()))
                     .findFirst()
-                    .ifPresent(ev -> {
+                    .orElse(null);
+
+                if (matchedEvent != null) {
+                    document.add(new Paragraph("Temporal Mutation (" + matchedEvent.getMutationSeverity()
+                        + (matchedEvent.isLimitedComparison() ? ", LIMITED" : "") + "): "
+                        + matchedEvent.getChangeSummary(), bodyFont));
+                    document.add(new Paragraph("Similarity Metrics: Text="
+                        + (matchedEvent.getTextSimilarityPercent() != null ? matchedEvent.getTextSimilarityPercent() + "%" : "N/A")
+                        + " | DOM=" + (matchedEvent.getDomSimilarityPercent() != null ? matchedEvent.getDomSimilarityPercent() + "%" : "N/A")
+                        + " | Visual=" + (matchedEvent.getVisualSimilarityPercent() != null ? matchedEvent.getVisualSimilarityPercent() + "%" : "N/A"), bodyFont));
+                    if (matchedEvent.getAddedElements() != null && !matchedEvent.getAddedElements().isBlank()) {
+                        document.add(new Paragraph("Added Elements: " + matchedEvent.getAddedElements(), bodyFont));
+                    }
+                    WebsiteSnapshot prevSnap = snapshotRepository.findById(matchedEvent.getPreviousSnapshotId()).orElse(null);
+                    if (prevSnap != null && prevSnap.getScreenshotPath() != null && !prevSnap.getScreenshotPath().isBlank()) {
                         try {
-                            document.add(new Paragraph("Previous Scan Comparison (" + ev.getMutationSeverity() + "): " + ev.getChangeSummary(), bodyFont));
-                        } catch (DocumentException ignored) {}
-                    });
+                            Path prevImg = Path.of(prevSnap.getScreenshotPath());
+                            if (Files.exists(prevImg)) {
+                                Paragraph prevTitle = new Paragraph("Previous Version Screenshot (v" + prevSnap.getVersionNumber() + ")", secFont);
+                                prevTitle.setSpacingBefore(6);
+                                prevTitle.setSpacingAfter(4);
+                                document.add(prevTitle);
+                                Image pShot = Image.getInstance(prevImg.toAbsolutePath().toString());
+                                pShot.scaleToFit(460f, 220f);
+                                document.add(pShot);
+                            }
+                        } catch (Exception ignored) {}
+                    }
+                }
 
                 if (snapshot.getScreenshotPath() != null && !snapshot.getScreenshotPath().isBlank()) {
                     try {

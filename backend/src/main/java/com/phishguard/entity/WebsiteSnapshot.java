@@ -71,6 +71,21 @@ public class WebsiteSnapshot {
     @Column(name = "screenshot_path", length = 512)
     private String screenshotPath;
 
+    @Column(name = "normalized_text", columnDefinition = "TEXT")
+    private String normalizedText;
+
+    @Column(name = "dom_skeleton", columnDefinition = "TEXT")
+    private String domSkeleton;
+
+    @Column(name = "visual_dhash", length = 16)
+    private String visualDhash;
+
+    @Column(name = "js_injected_form_detected")
+    private boolean jsInjectedFormDetected;
+
+    @Column(name = "popup_count")
+    private int popupCount;
+
     @Column(name = "risk_score")
     private int riskScore;
 
@@ -122,6 +137,16 @@ public class WebsiteSnapshot {
     public void setDynamicAnalysisStatus(String dynamicAnalysisStatus) { this.dynamicAnalysisStatus = dynamicAnalysisStatus; }
     public String getScreenshotPath() { return screenshotPath; }
     public void setScreenshotPath(String screenshotPath) { this.screenshotPath = screenshotPath; }
+    public String getNormalizedText() { return normalizedText; }
+    public void setNormalizedText(String normalizedText) { this.normalizedText = normalizedText; }
+    public String getDomSkeleton() { return domSkeleton; }
+    public void setDomSkeleton(String domSkeleton) { this.domSkeleton = domSkeleton; }
+    public String getVisualDhash() { return visualDhash; }
+    public void setVisualDhash(String visualDhash) { this.visualDhash = visualDhash; }
+    public boolean isJsInjectedFormDetected() { return jsInjectedFormDetected; }
+    public void setJsInjectedFormDetected(boolean jsInjectedFormDetected) { this.jsInjectedFormDetected = jsInjectedFormDetected; }
+    public int getPopupCount() { return popupCount; }
+    public void setPopupCount(int popupCount) { this.popupCount = popupCount; }
     public int getRiskScore() { return riskScore; }
     public void setRiskScore(int riskScore) { this.riskScore = riskScore; }
     public String getRiskCategory() { return riskCategory; }

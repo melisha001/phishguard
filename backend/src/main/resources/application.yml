@@ -28,6 +28,10 @@ spring:
         format_sql: true
 
 app:
+  mutation:
+    text-similarity-suspicious-threshold: 65.0
+    dom-similarity-suspicious-threshold: 65.0
+    visual-similarity-suspicious-threshold: 75.0
   ocr:
     tessdata-path: ${TESSDATA_PREFIX:data/tessdata}
   demo:

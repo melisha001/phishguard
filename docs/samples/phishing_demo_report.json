@@ -1,5 +1,95 @@
 {
-  "riskCategory" : "CRITICAL_RISK",
+  "evidenceSum" : 176,
+  "dynamicEvents" : [ {
+    "timestampMs" : 4302,
+    "type" : "POPUP",
+    "trigger" : "CLICK",
+    "gestureIndex" : 1,
+    "contextType" : "DESKTOP",
+    "fromUrl" : "http://127.0.0.1:55039/phish-sbi",
+    "toUrl" : "http://127.0.0.1:55039/target",
+    "statusCode" : null,
+    "scriptUrl" : null,
+    "details" : "Unexpected popup on non-anchor <body> after CLICK #1 (desktop, declared href=none) -> http://127.0.0.1:55039/target"
+  }, {
+    "timestampMs" : 15632,
+    "type" : "FORM_INJECTED",
+    "trigger" : "LOAD",
+    "gestureIndex" : 0,
+    "contextType" : "DESKTOP",
+    "fromUrl" : "http://127.0.0.1:55039/phish-sbi",
+    "toUrl" : "http://127.0.0.1:55039/phish-sbi",
+    "statusCode" : null,
+    "scriptUrl" : null,
+    "details" : "Password field subtree injected 2005ms after load |     at pushEv (<anonymous>:39:22) |     at MutationObserver.<anonymous> (<anonymous>:135:15)"
+  }, {
+    "timestampMs" : 15632,
+    "type" : "JS_NAVIGATION",
+    "trigger" : "CLICK",
+    "gestureIndex" : 1,
+    "contextType" : "DESKTOP",
+    "fromUrl" : "http://127.0.0.1:55039/phish-sbi",
+    "toUrl" : "/target",
+    "statusCode" : null,
+    "scriptUrl" : "http://127",
+    "details" : "window.open(_blank) |     at pushEv (<anonymous>:39:22) |     at window.open (<anonymous>:90:5) |     at document.addEventListener.once (http://127.0.0.1:55039/phish-sbi:20:14)"
+  }, {
+    "timestampMs" : 15639,
+    "type" : "GLOBAL_CLICK_HANDLER",
+    "trigger" : "LOAD",
+    "gestureIndex" : 0,
+    "contextType" : "DESKTOP",
+    "fromUrl" : "http://127.0.0.1:55039/phish-sbi",
+    "toUrl" : "",
+    "statusCode" : null,
+    "scriptUrl" : null,
+    "details" : "Page registers a global click handler (document.click) that can redirect on any click: function() { window.open('/target', '_blank'); }"
+  }, {
+    "timestampMs" : 19599,
+    "type" : "POPUP",
+    "trigger" : "TAP",
+    "gestureIndex" : 1,
+    "contextType" : "MOBILE",
+    "fromUrl" : "http://127.0.0.1:55039/phish-sbi",
+    "toUrl" : "http://127.0.0.1:55039/target",
+    "statusCode" : null,
+    "scriptUrl" : null,
+    "details" : "Unexpected popup on non-anchor <body> after TAP #1 (mobile, declared href=none) -> http://127.0.0.1:55039/target"
+  }, {
+    "timestampMs" : 30935,
+    "type" : "FORM_INJECTED",
+    "trigger" : "LOAD",
+    "gestureIndex" : 0,
+    "contextType" : "MOBILE",
+    "fromUrl" : "http://127.0.0.1:55039/phish-sbi",
+    "toUrl" : "http://127.0.0.1:55039/phish-sbi",
+    "statusCode" : null,
+    "scriptUrl" : null,
+    "details" : "Password field subtree injected 2006ms after load |     at pushEv (<anonymous>:39:22) |     at MutationObserver.<anonymous> (<anonymous>:135:15)"
+  }, {
+    "timestampMs" : 30935,
+    "type" : "JS_NAVIGATION",
+    "trigger" : "TAP",
+    "gestureIndex" : 1,
+    "contextType" : "MOBILE",
+    "fromUrl" : "http://127.0.0.1:55039/phish-sbi",
+    "toUrl" : "/target",
+    "statusCode" : null,
+    "scriptUrl" : "http://127",
+    "details" : "window.open(_blank) |     at pushEv (<anonymous>:39:22) |     at window.open (<anonymous>:90:5) |     at document.addEventListener.once (http://127.0.0.1:55039/phish-sbi:20:14)"
+  }, {
+    "timestampMs" : 30939,
+    "type" : "GLOBAL_CLICK_HANDLER",
+    "trigger" : "LOAD",
+    "gestureIndex" : 0,
+    "contextType" : "MOBILE",
+    "fromUrl" : "http://127.0.0.1:55039/phish-sbi",
+    "toUrl" : "",
+    "statusCode" : null,
+    "scriptUrl" : null,
+    "details" : "Page registers a global click handler (document.click) that can redirect on any click: function() { window.open('/target', '_blank'); }"
+  } ],
+  "verdict" : "MALICIOUS",
   "evidenceItems" : [ {
     "category" : "IP_HOST",
     "tier" : "STRONG",
@@ -109,98 +199,8 @@
     "scriptSource" : null,
     "scoreContribution" : 21
   } ],
-  "verdict" : "MALICIOUS",
-  "dynamicEvents" : [ {
-    "timestampMs" : 4338,
-    "type" : "POPUP",
-    "trigger" : "CLICK",
-    "gestureIndex" : 1,
-    "contextType" : "DESKTOP",
-    "fromUrl" : "http://127.0.0.1:49684/phish-sbi",
-    "toUrl" : "http://127.0.0.1:49684/target",
-    "statusCode" : null,
-    "scriptUrl" : null,
-    "details" : "Unexpected popup on non-anchor <body> after CLICK #1 (desktop, declared href=none) -> http://127.0.0.1:49684/target"
-  }, {
-    "timestampMs" : 15690,
-    "type" : "FORM_INJECTED",
-    "trigger" : "LOAD",
-    "gestureIndex" : 0,
-    "contextType" : "DESKTOP",
-    "fromUrl" : "http://127.0.0.1:49684/phish-sbi",
-    "toUrl" : "http://127.0.0.1:49684/phish-sbi",
-    "statusCode" : null,
-    "scriptUrl" : null,
-    "details" : "Password field subtree injected 2006ms after load |     at pushEv (<anonymous>:39:22) |     at MutationObserver.<anonymous> (<anonymous>:135:15)"
-  }, {
-    "timestampMs" : 15690,
-    "type" : "JS_NAVIGATION",
-    "trigger" : "CLICK",
-    "gestureIndex" : 1,
-    "contextType" : "DESKTOP",
-    "fromUrl" : "http://127.0.0.1:49684/phish-sbi",
-    "toUrl" : "/target",
-    "statusCode" : null,
-    "scriptUrl" : "http://127",
-    "details" : "window.open(_blank) |     at pushEv (<anonymous>:39:22) |     at window.open (<anonymous>:90:5) |     at document.addEventListener.once (http://127.0.0.1:49684/phish-sbi:20:14)"
-  }, {
-    "timestampMs" : 15695,
-    "type" : "GLOBAL_CLICK_HANDLER",
-    "trigger" : "LOAD",
-    "gestureIndex" : 0,
-    "contextType" : "DESKTOP",
-    "fromUrl" : "http://127.0.0.1:49684/phish-sbi",
-    "toUrl" : "",
-    "statusCode" : null,
-    "scriptUrl" : null,
-    "details" : "Page registers a global click handler (document.click) that can redirect on any click: function() { window.open('/target', '_blank'); }"
-  }, {
-    "timestampMs" : 19671,
-    "type" : "POPUP",
-    "trigger" : "TAP",
-    "gestureIndex" : 1,
-    "contextType" : "MOBILE",
-    "fromUrl" : "http://127.0.0.1:49684/phish-sbi",
-    "toUrl" : "http://127.0.0.1:49684/target",
-    "statusCode" : null,
-    "scriptUrl" : null,
-    "details" : "Unexpected popup on non-anchor <body> after TAP #1 (mobile, declared href=none) -> http://127.0.0.1:49684/target"
-  }, {
-    "timestampMs" : 31032,
-    "type" : "FORM_INJECTED",
-    "trigger" : "LOAD",
-    "gestureIndex" : 0,
-    "contextType" : "MOBILE",
-    "fromUrl" : "http://127.0.0.1:49684/phish-sbi",
-    "toUrl" : "http://127.0.0.1:49684/phish-sbi",
-    "statusCode" : null,
-    "scriptUrl" : null,
-    "details" : "Password field subtree injected 2017ms after load |     at pushEv (<anonymous>:39:22) |     at MutationObserver.<anonymous> (<anonymous>:135:15)"
-  }, {
-    "timestampMs" : 31032,
-    "type" : "JS_NAVIGATION",
-    "trigger" : "TAP",
-    "gestureIndex" : 1,
-    "contextType" : "MOBILE",
-    "fromUrl" : "http://127.0.0.1:49684/phish-sbi",
-    "toUrl" : "/target",
-    "statusCode" : null,
-    "scriptUrl" : "http://127",
-    "details" : "window.open(_blank) |     at pushEv (<anonymous>:39:22) |     at window.open (<anonymous>:90:5) |     at document.addEventListener.once (http://127.0.0.1:49684/phish-sbi:20:14)"
-  }, {
-    "timestampMs" : 31035,
-    "type" : "GLOBAL_CLICK_HANDLER",
-    "trigger" : "LOAD",
-    "gestureIndex" : 0,
-    "contextType" : "MOBILE",
-    "fromUrl" : "http://127.0.0.1:49684/phish-sbi",
-    "toUrl" : "",
-    "statusCode" : null,
-    "scriptUrl" : null,
-    "details" : "Page registers a global click handler (document.click) that can redirect on any click: function() { window.open('/target', '_blank'); }"
-  } ],
-  "evidenceSum" : 176,
-  "riskScore" : 100,
+  "riskCategory" : "CRITICAL_RISK",
+  "scannedUrl" : "http://127.0.0.1:55039/phish-sbi",
   "note" : "Generated from local phishing fixture (test-only blockPrivateIps=false; live port 8080 blocks 127.0.0.1 via SSRF guard)",
-  "scannedUrl" : "http://127.0.0.1:49684/phish-sbi"
+  "riskScore" : 100
 }

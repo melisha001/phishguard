@@ -50,6 +50,18 @@ public class WebsiteChangeEvent {
     @Column(name = "change_summary", nullable = false, columnDefinition = "TEXT")
     private String changeSummary;
 
+    @Column(name = "text_similarity_percent")
+    private Double textSimilarityPercent;
+
+    @Column(name = "dom_similarity_percent")
+    private Double domSimilarityPercent;
+
+    @Column(name = "visual_similarity_percent")
+    private Double visualSimilarityPercent;
+
+    @Column(name = "limited_comparison")
+    private boolean limitedComparison;
+
     @Column(name = "created_at", updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -83,6 +95,14 @@ public class WebsiteChangeEvent {
     public void setDisappearedIndicators(String disappearedIndicators) { this.disappearedIndicators = disappearedIndicators; }
     public String getChangeSummary() { return changeSummary; }
     public void setChangeSummary(String changeSummary) { this.changeSummary = changeSummary; }
+    public Double getTextSimilarityPercent() { return textSimilarityPercent; }
+    public void setTextSimilarityPercent(Double textSimilarityPercent) { this.textSimilarityPercent = textSimilarityPercent; }
+    public Double getDomSimilarityPercent() { return domSimilarityPercent; }
+    public void setDomSimilarityPercent(Double domSimilarityPercent) { this.domSimilarityPercent = domSimilarityPercent; }
+    public Double getVisualSimilarityPercent() { return visualSimilarityPercent; }
+    public void setVisualSimilarityPercent(Double visualSimilarityPercent) { this.visualSimilarityPercent = visualSimilarityPercent; }
+    public boolean isLimitedComparison() { return limitedComparison; }
+    public void setLimitedComparison(boolean limitedComparison) { this.limitedComparison = limitedComparison; }
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
 }

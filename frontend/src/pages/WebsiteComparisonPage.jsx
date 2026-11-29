@@ -88,17 +88,17 @@ export default function WebsiteComparisonPage() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
         <div>
           <h2 style={{ fontSize: '22px', fontWeight: '800', display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <GitCompare size={22} color="var(--accent-cyan)" /> Temporal Website Mutation Detection
+            <GitCompare size={22} color="var(--accent-cyan)" /> Website Mutation Monitor
           </h2>
           <p style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
-            Compare website snapshots across manual rescans to detect newly injected password fields, external form targets, and redirect shifts.
+            Compare website snapshots across rescans to detect newly injected password fields, external form targets, visual shifts, and redirect mutations.
           </p>
         </div>
 
         {selectedId && (
           <button onClick={handleManualRescan} disabled={rescanning} className="btn-cyber-primary">
             <RefreshCw size={15} className={rescanning ? 'spin' : ''} />
-            {rescanning ? 'Rescanning Website...' : 'Manual Rescan & Compare'}
+            {rescanning ? 'Rescanning Website...' : 'Re-scan and Compare'}
           </button>
         )}
       </div>
@@ -189,16 +189,54 @@ export default function WebsiteComparisonPage() {
                   </div>
                 </div>
 
-                {/* Explanation Summary */}
+                {/* Explanation Summary & Similarity Metrics */}
                 <div className="cyber-card">
-                  <h3 style={{ fontSize: '15px', fontWeight: '700', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    {ev.mutationSeverity === 'NONE' || ev.mutationSeverity === 'BENIGN'
-                      ? <CheckCircle2 size={16} color="#10b981" />
-                      : <AlertTriangle size={16} color="#f59e0b" />}
-                    Explainable Mutation Summary
-                  </h3>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
+                    <h3 style={{ fontSize: '15px', fontWeight: '700', display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}>
+                      {ev.mutationSeverity === 'NONE' || ev.mutationSeverity === 'BENIGN'
+                        ? <CheckCircle2 size={16} color="#10b981" />
+                        : <AlertTriangle size={16} color="#f59e0b" />}
+                      Explainable Mutation Summary
+                    </h3>
+                    <div style={{ display: 'flex', gap: '12px', fontSize: '12px', color: 'var(--text-muted)' }}>
+                      <span>Text Sim: <strong>{ev.textSimilarityPercent ?? 'N/A'}%</strong></span>
+                      <span>DOM Sim: <strong>{ev.domSimilarityPercent ?? 'N/A'}%</strong></span>
+                      <span>Visual Sim: <strong>{ev.visualSimilarityPercent ?? 'N/A'}%</strong></span>
+                      {ev.limitedComparison && <span style={{ color: '#f59e0b', fontWeight: '700' }}>LIMITED</span>}
+                    </div>
+                  </div>
                   <p style={{ fontSize: '14px', color: 'var(--text-main)', lineHeight: 1.6 }}>{ev.changeSummary}</p>
                 </div>
+
+                {/* Side-by-Side Screenshots */}
+                {(prev.screenshotPath || curr.screenshotPath) && (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '14px' }}>
+                    <div className="cyber-card">
+                      <div style={{ fontSize: '12px', fontWeight: '700', marginBottom: '8px' }}>Previous Screenshot (v{prev.versionNumber})</div>
+                      {prev.screenshotPath ? (
+                        <img
+                          src={`${import.meta.env.VITE_API_URL || 'http://localhost:8080/api'}/websites/screenshots/${prev.screenshotPath.split(/[\\/]/).pop()}`}
+                          alt={`Previous v${prev.versionNumber}`}
+                          style={{ width: '100%', borderRadius: '6px', border: '1px solid var(--border-subtle)' }}
+                        />
+                      ) : (
+                        <div style={{ fontSize: '12px', color: 'var(--text-dim)' }}>No screenshot captured</div>
+                      )}
+                    </div>
+                    <div className="cyber-card">
+                      <div style={{ fontSize: '12px', fontWeight: '700', marginBottom: '8px' }}>Current Screenshot (v{curr.versionNumber})</div>
+                      {curr.screenshotPath ? (
+                        <img
+                          src={`${import.meta.env.VITE_API_URL || 'http://localhost:8080/api'}/websites/screenshots/${curr.screenshotPath.split(/[\\/]/).pop()}`}
+                          alt={`Current v${curr.versionNumber}`}
+                          style={{ width: '100%', borderRadius: '6px', border: '1px solid var(--border-subtle)' }}
+                        />
+                      ) : (
+                        <div style={{ fontSize: '12px', color: 'var(--text-dim)' }}>No screenshot captured</div>
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 {/* Diff Details */}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '14px' }}>

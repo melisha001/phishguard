@@ -3,18 +3,29 @@ package com.phishguard.comparison;
 import com.phishguard.entity.WebsiteChangeEvent;
 import com.phishguard.entity.WebsiteSnapshot;
 import com.phishguard.repository.WebsiteChangeEventRepository;
+import com.phishguard.util.PerceptualHashUtil;
 import java.util.*;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Independent feature-level comparison engine for Temporal Website Mutation Detection.
- * Distinguishes benign content updates from suspicious structural/behavioural mutations.
+ * Distinguishes benign content updates from suspicious/critical structural & behavioural mutations.
  */
 @Service
 public class WebsiteComparisonServiceImpl implements WebsiteComparisonService {
 
     private final WebsiteChangeEventRepository changeEventRepository;
+
+    @Value("${app.mutation.text-similarity-suspicious-threshold:65.0}")
+    private double textSimilarityThreshold = 65.0;
+
+    @Value("${app.mutation.dom-similarity-suspicious-threshold:65.0}")
+    private double domSimilarityThreshold = 65.0;
+
+    @Value("${app.mutation.visual-similarity-suspicious-threshold:75.0}")
+    private double visualSimilarityThreshold = 75.0;
 
     public WebsiteComparisonServiceImpl(WebsiteChangeEventRepository changeEventRepository) {
         this.changeEventRepository = changeEventRepository;
@@ -42,23 +53,57 @@ public class WebsiteComparisonServiceImpl implements WebsiteComparisonService {
             severityRank = Math.max(severityRank, 1);
         }
 
-        // 2. Content & DOM hash comparison (normal evolution unless paired with riskier changes)
+        // 2. Quantitative similarity metrics (Text, DOM, Visual dHash)
+        Double textSim = computeTextSimilarityPercent(
+            previous.getNormalizedText(), current.getNormalizedText(),
+            previous.getNormalizedTextHash(), current.getNormalizedTextHash()
+        );
+        Double domSim = computeDomSimilarityPercent(
+            previous.getDomSkeleton(), current.getDomSkeleton(),
+            previous.getDomStructureHash(), current.getDomStructureHash()
+        );
+        Double visualSim = PerceptualHashUtil.computeSimilarityPercent(
+            previous.getVisualDhash(), current.getVisualDhash()
+        );
+
         boolean textChanged = !safeStr(previous.getNormalizedTextHash()).equals(safeStr(current.getNormalizedTextHash()));
         boolean domChanged = !safeStr(previous.getDomStructureHash()).equals(safeStr(current.getDomStructureHash()));
         if (textChanged || domChanged) {
-            modified.add("Website text or DOM structure updated (normal content change unless paired with high-risk elements)");
+            modified.add("Website text or DOM structure updated (Text similarity: "
+                + (textSim != null ? textSim + "%" : "N/A")
+                + ", DOM similarity: " + (domSim != null ? domSim + "%" : "N/A") + ")");
             severityRank = Math.max(severityRank, 1);
         }
 
-        // 3. Password field count changes
+        if (textSim != null && textSim < textSimilarityThreshold) {
+            suspiciousReasons.add("sharp text similarity drop (" + textSim + "% < " + textSimilarityThreshold + "%)");
+            severityRank = Math.max(severityRank, 3);
+        }
+        if (domSim != null && domSim < domSimilarityThreshold) {
+            suspiciousReasons.add("major DOM structure change (" + domSim + "% < " + domSimilarityThreshold + "%)");
+            severityRank = Math.max(severityRank, 3);
+        }
+        if (visualSim != null && visualSim < visualSimilarityThreshold) {
+            modified.add("Visual layout shifted significantly (Visual similarity: " + visualSim + "%)");
+            suspiciousReasons.add("visual similarity below threshold (" + visualSim + "% < " + visualSimilarityThreshold + "%)");
+            severityRank = Math.max(severityRank, 3);
+        }
+
+        // 3. Password / JS-injected form changes (CRITICAL)
         if (current.getPasswordFieldCount() > previous.getPasswordFieldCount()) {
             String msg = "New password input field(s) detected (" + previous.getPasswordFieldCount() + " -> " + current.getPasswordFieldCount() + ")";
             added.add(msg);
-            suspiciousReasons.add("a new password field");
-            severityRank = Math.max(severityRank, 3);
+            suspiciousReasons.add("a new password/login form");
+            severityRank = Math.max(severityRank, 4);
         } else if (current.getPasswordFieldCount() < previous.getPasswordFieldCount()) {
             removed.add("Password input field(s) removed (" + previous.getPasswordFieldCount() + " -> " + current.getPasswordFieldCount() + ")");
             severityRank = Math.max(severityRank, 1);
+        }
+
+        if (!previous.isJsInjectedFormDetected() && current.isJsInjectedFormDetected()) {
+            added.add("JavaScript-injected password/login form appeared");
+            suspiciousReasons.add("a JS-injected login form");
+            severityRank = Math.max(severityRank, 4);
         }
 
         // 4. Form count changes
@@ -70,14 +115,14 @@ public class WebsiteComparisonServiceImpl implements WebsiteComparisonService {
             severityRank = Math.max(severityRank, 1);
         }
 
-        // 5. External form destination changes
+        // 5. External form destination changes (CRITICAL)
         Set<String> prevExtForms = parseCsvSet(previous.getExternalFormDestinations());
         Set<String> currExtForms = parseCsvSet(current.getExternalFormDestinations());
         for (String dest : currExtForms) {
             if (!prevExtForms.contains(dest)) {
                 added.add("New external form submission destination: " + dest);
                 suspiciousReasons.add("an external form destination (" + dest + ")");
-                severityRank = Math.max(severityRank, current.getPasswordFieldCount() > 0 ? 4 : 3);
+                severityRank = Math.max(severityRank, 4);
             }
         }
         for (String dest : prevExtForms) {
@@ -86,15 +131,20 @@ public class WebsiteComparisonServiceImpl implements WebsiteComparisonService {
             }
         }
 
-        // 6. Redirect destination changes
+        // 6. Redirect destination & popup changes (CRITICAL)
         Set<String> prevRedirects = parseCsvSet(previous.getRedirectDestinations());
         Set<String> currRedirects = parseCsvSet(current.getRedirectDestinations());
         for (String redir : currRedirects) {
             if (!prevRedirects.contains(redir)) {
                 added.add("New redirect destination observed: " + redir);
                 suspiciousReasons.add("a new redirect destination (" + redir + ")");
-                severityRank = Math.max(severityRank, 3);
+                severityRank = Math.max(severityRank, 4);
             }
+        }
+        if (current.getPopupCount() > previous.getPopupCount()) {
+            added.add("New popup/new-tab behavior appeared (" + previous.getPopupCount() + " -> " + current.getPopupCount() + ")");
+            suspiciousReasons.add("new popup behavior");
+            severityRank = Math.max(severityRank, 4);
         }
 
         // 7. SSL validity changes
@@ -138,9 +188,12 @@ public class WebsiteComparisonServiceImpl implements WebsiteComparisonService {
             default -> "NONE";
         };
 
+        boolean limited = !"COMPLETED".equalsIgnoreCase(current.getDynamicAnalysisStatus());
+
         StringBuilder summary = new StringBuilder();
         if (severityRank == 0) {
-            summary.append("No meaningful structural or behavioural changes detected compared with scan v")
+            summary.append(limited ? "Comparison is limited (" : "No meaningful structural or behavioural changes detected compared with scan v")
+                   .append(limited ? current.getDynamicAnalysisStatus() + "); no static differences observed vs scan v" : "")
                    .append(previous.getVersionNumber()).append(". Risk score remained ").append(currScore).append(".");
         } else if (!suspiciousReasons.isEmpty()) {
             summary.append("Compared with the previous scan (v").append(previous.getVersionNumber()).append("), ")
@@ -154,10 +207,9 @@ public class WebsiteComparisonServiceImpl implements WebsiteComparisonService {
                    .append(prevScore).append(" -> ").append(currScore).append(".");
         }
 
-        if (!"COMPLETED".equalsIgnoreCase(current.getDynamicAnalysisStatus())) {
-            summary.append(" Note: Dynamic browser analysis was ")
-                   .append(current.getDynamicAnalysisStatus())
-                   .append("; comparison relies on available static and network signals.");
+        if (limited && severityRank > 0) {
+            summary.append(" Comparison is limited (dynamic analysis status: ")
+                   .append(current.getDynamicAnalysisStatus()).append(").");
         }
 
         WebsiteChangeEvent event = new WebsiteChangeEvent();
@@ -173,6 +225,10 @@ public class WebsiteComparisonServiceImpl implements WebsiteComparisonService {
         event.setModifiedElements(String.join(" | ", modified));
         event.setNewIndicators(String.join(" | ", newInds));
         event.setDisappearedIndicators(String.join(" | ", disappearedInds));
+        event.setTextSimilarityPercent(textSim);
+        event.setDomSimilarityPercent(domSim);
+        event.setVisualSimilarityPercent(visualSim);
+        event.setLimitedComparison(limited);
         event.setChangeSummary(summary.toString());
         return event;
     }
@@ -187,6 +243,75 @@ public class WebsiteComparisonServiceImpl implements WebsiteComparisonService {
     ) {
         WebsiteChangeEvent event = compareSnapshots(previous, current, previousIndicators, currentIndicators);
         return changeEventRepository.save(event);
+    }
+
+    /**
+     * Hybrid text similarity: 50% token Jaccard + 50% normalized Levenshtein on bounded 600-char prefix.
+     */
+    public Double computeTextSimilarityPercent(String t1, String t2, String h1, String h2) {
+        if ((t1 == null || t1.isBlank()) && (t2 == null || t2.isBlank())) {
+            if (h1 != null && !h1.isBlank() && h1.equals(h2)) return 100.0;
+            return null;
+        }
+        String a = safeStr(t1);
+        String b = safeStr(t2);
+        if (a.equals(b)) return 100.0;
+        if (a.isEmpty() || b.isEmpty()) return 0.0;
+
+        double jaccard = tokenJaccard(Arrays.asList(a.toLowerCase(Locale.ROOT).split("\\s+")),
+                                      Arrays.asList(b.toLowerCase(Locale.ROOT).split("\\s+")));
+        String pa = a.length() > 600 ? a.substring(0, 600) : a;
+        String pb = b.length() > 600 ? b.substring(0, 600) : b;
+        int dist = levenshtein(pa, pb);
+        double levSim = 1.0 - ((double) dist / Math.max(pa.length(), pb.length()));
+        return round2((0.5 * jaccard + 0.5 * levSim) * 100.0);
+    }
+
+    public Double computeDomSimilarityPercent(String d1, String d2, String h1, String h2) {
+        if ((d1 == null || d1.isBlank()) && (d2 == null || d2.isBlank())) {
+            if (h1 != null && !h1.isBlank() && h1.equals(h2)) return 100.0;
+            return null;
+        }
+        String a = safeStr(d1);
+        String b = safeStr(d2);
+        if (a.equals(b)) return 100.0;
+        if (a.isEmpty() || b.isEmpty()) return 0.0;
+
+        double jaccard = tokenJaccard(Arrays.asList(a.split(">")), Arrays.asList(b.split(">")));
+        return round2(jaccard * 100.0);
+    }
+
+    private double tokenJaccard(List<String> t1, List<String> t2) {
+        Set<String> s1 = new HashSet<>();
+        for (String s : t1) if (!s.isBlank()) s1.add(s);
+        Set<String> s2 = new HashSet<>();
+        for (String s : t2) if (!s.isBlank()) s2.add(s);
+        if (s1.isEmpty() && s2.isEmpty()) return 1.0;
+        if (s1.isEmpty() || s2.isEmpty()) return 0.0;
+        Set<String> inter = new HashSet<>(s1);
+        inter.retainAll(s2);
+        Set<String> union = new HashSet<>(s1);
+        union.addAll(s2);
+        return (double) inter.size() / union.size();
+    }
+
+    private int levenshtein(String s1, String s2) {
+        int[] prev = new int[s2.length() + 1];
+        int[] curr = new int[s2.length() + 1];
+        for (int j = 0; j <= s2.length(); j++) prev[j] = j;
+        for (int i = 1; i <= s1.length(); i++) {
+            curr[0] = i;
+            for (int j = 1; j <= s2.length(); j++) {
+                int cost = s1.charAt(i - 1) == s2.charAt(j - 1) ? 0 : 1;
+                curr[j] = Math.min(Math.min(curr[j - 1] + 1, prev[j] + 1), prev[j - 1] + cost);
+            }
+            int[] tmp = prev; prev = curr; curr = tmp;
+        }
+        return prev[s2.length()];
+    }
+
+    private double round2(double v) {
+        return Math.round(v * 100.0) / 100.0;
     }
 
     private String safeStr(String s) {

@@ -57,8 +57,24 @@ public class SafeWebContentAnalyzer {
         int httpStatusCode,
         boolean redirectLoopDetected,
         boolean contentFetched,
-        String fetchErrorReason
-    ) {}
+        String fetchErrorReason,
+        String normalizedText,
+        String domSkeleton
+    ) {
+        public WebContentResult(
+            String pageTitle, int redirectCount, String finalUrl, boolean hasPasswordFields,
+            int passwordFieldCount, int formCount, boolean hasExternalFormActions,
+            List<String> externalFormDestinations, List<String> redirectDestinations,
+            List<String> suspiciousContentKeywords, String normalizedTextHash, String domStructureHash,
+            boolean ssrfBlocked, List<String> warnings, int httpStatusCode,
+            boolean redirectLoopDetected, boolean contentFetched, String fetchErrorReason
+        ) {
+            this(pageTitle, redirectCount, finalUrl, hasPasswordFields, passwordFieldCount, formCount,
+                hasExternalFormActions, externalFormDestinations, redirectDestinations, suspiciousContentKeywords,
+                normalizedTextHash, domStructureHash, ssrfBlocked, warnings, httpStatusCode,
+                redirectLoopDetected, contentFetched, fetchErrorReason, "", "");
+        }
+    }
 
     public WebContentResult analyzeSafe(String initialUrl) {
         List<String> warnings = new ArrayList<>();
@@ -335,6 +351,8 @@ public class SafeWebContentAnalyzer {
         String domSkeleton = buildDomSkeleton(doc);
         String domHash = sha256(domSkeleton);
 
+        String truncatedText = normalizedText.length() > 4000 ? normalizedText.substring(0, 4000) : normalizedText;
+
         return new WebContentResult(
             title,
             redirects,
@@ -353,7 +371,9 @@ public class SafeWebContentAnalyzer {
             httpStatusCode,
             false,
             true,
-            null
+            null,
+            truncatedText,
+            domSkeleton
         );
     }
 

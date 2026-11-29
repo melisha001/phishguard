@@ -72,10 +72,10 @@ class WebsiteComparisonServiceTest {
         WebsiteChangeEvent event = comparisonService.compareSnapshots(
             v1, v2, List.of(), List.of("Website contains a password input field")
         );
-        assertEquals("SUSPICIOUS", event.getMutationSeverity());
+        assertEquals("CRITICAL", event.getMutationSeverity());
         assertEquals(40, event.getRiskScoreDelta());
         assertTrue(event.getAddedElements().contains("New password input field"));
-        assertTrue(event.getChangeSummary().contains("new password field"));
+        assertTrue(event.getChangeSummary().contains("new password/login form"));
     }
 
     @Test
@@ -101,7 +101,7 @@ class WebsiteComparisonServiceTest {
         v2.setRedirectDestinations("https://redirect-trap.example/auth");
 
         WebsiteChangeEvent event = comparisonService.compareSnapshots(v1, v2, List.of(), List.of());
-        assertEquals("SUSPICIOUS", event.getMutationSeverity());
+        assertEquals("CRITICAL", event.getMutationSeverity());
         assertTrue(event.getAddedElements().contains("redirect-trap.example"));
     }
 
@@ -112,6 +112,38 @@ class WebsiteComparisonServiceTest {
         v2.setDynamicAnalysisStatus("INCOMPLETE");
 
         WebsiteChangeEvent event = comparisonService.compareSnapshots(v1, v2, List.of(), List.of());
+        assertTrue(event.isLimitedComparison());
+        assertTrue(event.getChangeSummary().toLowerCase().contains("limited"));
         assertTrue(event.getChangeSummary().contains("INCOMPLETE"));
+    }
+
+    @Test
+    void testBenignNewsEditStaysBenignAndVisualShiftIsSuspicious() {
+        WebsiteSnapshot v1 = baseSnapshot(1L, 1, 5);
+        v1.setNormalizedText("Breaking news: markets steady today with technology stocks leading gains across major indices.");
+        v1.setDomSkeleton("div>h1>p>p>footer");
+        v1.setVisualDhash("0000000000000000");
+
+        WebsiteSnapshot v2Benign = baseSnapshot(2L, 2, 5);
+        v2Benign.setNormalizedTextHash("xyz789");
+        v2Benign.setNormalizedText("Breaking news: markets steady today with technology and energy stocks leading gains across major indices.");
+        v2Benign.setDomSkeleton("div>h1>p>p>footer");
+        v2Benign.setVisualDhash("0000000000000003"); // 2 bits different -> ~96.9% visual sim
+
+        WebsiteChangeEvent benignEv = comparisonService.compareSnapshots(v1, v2Benign, List.of(), List.of());
+        assertEquals("BENIGN", benignEv.getMutationSeverity());
+        assertTrue(benignEv.getTextSimilarityPercent() >= 65.0);
+        assertEquals(100.0, benignEv.getDomSimilarityPercent());
+        assertTrue(benignEv.getVisualSimilarityPercent() >= 75.0);
+
+        // Big visual change (32/64 bits flipped -> 50% < 75%) -> SUSPICIOUS
+        WebsiteSnapshot v3VisualShift = baseSnapshot(3L, 3, 15);
+        v3VisualShift.setNormalizedText(v1.getNormalizedText());
+        v3VisualShift.setDomSkeleton(v1.getDomSkeleton());
+        v3VisualShift.setVisualDhash("ffffffff00000000");
+
+        WebsiteChangeEvent visualEv = comparisonService.compareSnapshots(v1, v3VisualShift, List.of(), List.of());
+        assertEquals("SUSPICIOUS", visualEv.getMutationSeverity());
+        assertEquals(50.0, visualEv.getVisualSimilarityPercent());
     }
 }

@@ -29,7 +29,7 @@ export default function DashboardLayout() {
     { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { to: '/scanner/url', label: 'URL Scanner', icon: Globe },
     { to: '/scanner/website', label: 'Website Analyzer', icon: Activity },
-    { to: '/websites/compare', label: 'Mutation Compare', icon: GitCompare },
+    { to: '/websites/compare', label: 'Mutation Monitor', icon: GitCompare },
     { to: '/scanner/qr', label: 'QR Scanner', icon: QrCode },
     { to: '/scanner/email', label: 'Email Analyzer', icon: Mail },
     { to: '/scanner/image', label: 'Brand Image', icon: ImageIcon },
